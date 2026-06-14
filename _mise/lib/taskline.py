@@ -68,6 +68,11 @@ ON_COMPLETION_VALUES = {"delete", "keep"}
 ID_CHARS = "A-Za-z0-9_-"
 ID_RE = re.compile(r"^[" + ID_CHARS + r"]+$")  # ids and dependency references
 
+# The ``#tag`` alphabet (project ``#p/x``, effort ``#t2``, ``#blocked``, …). One
+# definition shared by :data:`TAG_RE` and the trailing-metadata-run token below,
+# so a tag interleaved with signifiers is still recognised as metadata.
+_TAG_CHARS = "A-Za-z0-9_/-"
+
 # Characters of every signifier emoji — used both to find where the description
 # ends (insert tags before it) and to bound a recurrence rule, which runs until
 # the next signifier.
@@ -90,7 +95,9 @@ _RECURRENCE_PAT = (
 # emoji written inside the description text is left in the description, not
 # mistaken for a priority/date/etc.). A *valued* signifier (date, id, depends,
 # on-completion) only counts when followed by a valid value; bare priority emoji
-# stand alone; 🔁 consumes free text up to the next signifier.
+# stand alone; 🔁 consumes free text up to the next signifier. A ``#tag`` is also
+# accepted so a tag written between signifiers (e.g. ``🛫 2026-02-19 #p/x ⏫``)
+# doesn't break the run and silently drop the surrounding dates.
 _META_TOKEN_RES = (
     re.compile(r"[" + PRIORITY_EMOJI + r"]"),
     re.compile(r"[🛫⏳⌛📅➕✅❌]\s+" + _DATE_PAT),
@@ -98,6 +105,7 @@ _META_TOKEN_RES = (
     re.compile(re.escape(DEPENDS_EMOJI) + r"\s+" + _DEPENDS_PAT),
     re.compile(re.escape(ON_COMPLETION_EMOJI) + r"\s+\S+"),
     re.compile(re.escape(RECURRENCE_EMOJI) + r"\s+" + _RECURRENCE_PAT),
+    re.compile(r"#[" + _TAG_CHARS + r"]+"),
 )
 
 
@@ -161,7 +169,7 @@ DONE_STATUS = {"x", "X"}
 
 # A ``#tag`` token (project ``#p/x``, effort ``#t2``, ``#blocked``, …). Tags
 # live with the description; emoji signifiers never match this pattern.
-TAG_RE = re.compile(r"(?<!\S)(#[A-Za-z0-9_/-]+)")
+TAG_RE = re.compile(r"(?<!\S)(#[" + _TAG_CHARS + r"]+)")
 EFFORT_RE = re.compile(r"^#t\d$")
 
 
@@ -204,11 +212,19 @@ def append_token(body: str, token: str) -> str:
 
 
 def insert_tag(body: str, tag: str) -> str:
-    """Insert a tag with the description, just before the signifier run."""
-    match = SIGNIFIER_RE.search(body)
-    if match:
-        head = body[: match.start()].rstrip()
-        return f"{head} {tag} {body[match.start():]}"
+    """Insert a tag with the description, just before the metadata run.
+
+    Anchors on :func:`metadata_start` (the *trailing* signifier run), not the
+    first signifier char, so a prose emoji in the description (``check the 📅
+    calendar``) doesn't cause the tag to land mid-sentence.
+    """
+    prefix, content = _split_checkbox(body)
+    start = metadata_start(content)
+    if start is not None:
+        head = content[:start].rstrip()
+        meta = content[start:]
+        joined = f"{head} {tag} {meta}" if head else f"{tag} {meta}"
+        return prefix + joined
     return append_token(body, tag)
 
 

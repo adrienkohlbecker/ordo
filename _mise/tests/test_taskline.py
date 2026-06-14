@@ -760,5 +760,61 @@ class Parse(unittest.TestCase):
         self.assertEqual(p.description, "x")
 
 
+class MetadataBoundary(unittest.TestCase):
+    """A ``#tag`` between signifiers keeps the metadata run intact (#13), and
+    the setters honour the same trailing-run boundary as the parser (#14)."""
+
+    def test_tag_between_signifiers_keeps_dates(self):
+        # Real vault shape: a tag sits between the start date and the priority.
+        # Before the fix, the date was silently folded into the description.
+        p = parse("- [ ] Follow up with reviewer 🛫 2026-02-19 #p/alpha #t0 ⏫")
+        self.assertEqual(p.description, "Follow up with reviewer")
+        self.assertEqual(p.start, "2026-02-19")
+        self.assertEqual(p.priority, "high")
+        self.assertEqual(p.project, "alpha")
+        self.assertEqual(set(p.tags), {"#p/alpha", "#t0"})
+
+    def test_tag_after_priority_keeps_priority(self):
+        p = parse("- [ ] x ⏫ #blocked")
+        self.assertEqual(p.priority, "high")
+        self.assertEqual(p.description, "x")
+        self.assertEqual(p.tags, ["#blocked"])
+
+    def test_add_tag_with_prose_emoji_in_description(self):
+        # A 📅 in prose must not pull the inserted tag into the sentence.
+        out = edit("- [ ] check the 📅 calendar 🔼", add_tags=["#blocked"])
+        self.assertEqual(out, "- [ ] check the 📅 calendar #blocked 🔼")
+
+    def test_add_tag_groups_before_interleaved_metadata(self):
+        out = edit("- [ ] Follow up with reviewer 🛫 2026-02-19 #p/alpha ⏫", add_tags=["#blocked"])
+        self.assertEqual(out, "- [ ] Follow up with reviewer #blocked 🛫 2026-02-19 #p/alpha ⏫")
+        self.assertEqual(parse(out).start, "2026-02-19")
+
+
+class RoundTrip(unittest.TestCase):
+    """Re-emitting a parsed line, and a no-op edit, are identity on real shapes."""
+
+    CORPUS = (
+        DONE,
+        RICH,
+        RECUR,
+        "- [ ] Follow up with reviewer 🛫 2026-02-19 #p/alpha #t0 ⏫",
+        "- [x] a #t1 📅 2026-01-01 ✅ 2026-06-14 ^r1",
+        "- [ ] check the 📅 calendar app",
+        "- [ ] press 🔼 then 📅 file it 📅 2026-01-01 🔼",
+        "- [ ] x 🆔 ab12_-Z 🔁 every week 🏁 delete",
+    )
+
+    def test_no_op_edit_is_identity(self):
+        for line in self.CORPUS:
+            with self.subTest(line=line):
+                self.assertEqual(edit(line), line)
+
+    def test_no_op_edit_is_idempotent(self):
+        for line in self.CORPUS:
+            with self.subTest(line=line):
+                self.assertEqual(edit(edit(line)), edit(line))
+
+
 if __name__ == "__main__":
     unittest.main()
