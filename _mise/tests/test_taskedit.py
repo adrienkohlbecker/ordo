@@ -122,6 +122,13 @@ class CollectTargets(unittest.TestCase):
         with self.assertRaises(taskedit.TargetError):
             taskedit.collect_targets([], [], ["id\n", "aaaaaa\n"], lambda: INDEX)
 
+    def test_non_id_non_ref_token_rejected(self):
+        # a stray prose/header line (spaces, punctuation) is rejected up front,
+        # not routed into id resolution as a phantom id
+        for bad in ["## My Heading\n", "Projects/Example.md\n", "some prose line\n"]:
+            with self.subTest(bad=bad), self.assertRaises(taskedit.TargetError):
+                taskedit.collect_targets([], [], [bad], load_fail)
+
 
 if __name__ == "__main__":
     unittest.main()

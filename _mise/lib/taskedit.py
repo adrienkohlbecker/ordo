@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import re
 
+import taskline
+
 REF_RE = re.compile(r"^.+:\d+$")
 
 
@@ -62,7 +64,14 @@ def collect_targets(positional, explicit_ids, stdin_lines, load_index) -> list[s
 
     refs, ids = [], list(explicit_ids)
     for tok in tokens:
-        (refs if is_ref(tok) else ids).append(tok)
+        if is_ref(tok):
+            refs.append(tok)
+        elif taskline.ID_RE.match(tok):
+            ids.append(tok)
+        else:
+            # Not a ``<path>:<line>`` ref nor a valid 🆔 — almost always a stray
+            # non-task line in the pipe (a header, prose, a path missing :line).
+            raise TargetError(f"not a task ref (<path>:<line>) or 🆔: {tok!r}")
 
     if ids:
         index = load_index()
