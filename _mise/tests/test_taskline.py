@@ -82,6 +82,12 @@ class SplitBlockRef(unittest.TestCase):
         # only a caret marks a block ref
         self.assertEqual(taskline.split_block_ref("- [ ] a #tag"), ("- [ ] a #tag", ""))
 
+    def test_underscore_in_ref(self):
+        # Obsidian permits '_' in block ids (same alphabet as 🆔/depends).
+        body, ref = taskline.split_block_ref("- [ ] x ^foo_bar")
+        self.assertEqual(body, "- [ ] x")
+        self.assertEqual(ref, " ^foo_bar")
+
 
 class AddTags(unittest.TestCase):
     def test_append_when_no_signifiers(self):
@@ -108,6 +114,10 @@ class AddTags(unittest.TestCase):
     def test_slash_tag(self):
         out = edit(DONE, add_tags=["#p/beta"])
         self.assertEqual(out, "- [ ] Buy milk #p/beta")
+
+    def test_unicode_tag(self):
+        out = edit(DONE, add_tags=["#santé"])
+        self.assertEqual(out, "- [ ] Buy milk #santé")
 
     def test_substring_tag_not_considered_present(self):
         line = "- [ ] x #t1"
@@ -679,6 +689,18 @@ class Parse(unittest.TestCase):
         ]:
             p = parse(f"- [ ] x {emoji}")
             self.assertEqual((p.priority, p.priority_rank), (name, rank), emoji)
+
+    def test_two_priorities_takes_highest(self):
+        # The Tasks plugin resolves a doubled priority to the highest, not the
+        # first encountered.
+        self.assertEqual(parse("- [ ] x 🔽 ⏫").priority, "high")
+        self.assertEqual(parse("- [ ] x ⏫ 🔽").priority, "high")
+
+    def test_unicode_tag_parsed(self):
+        p = parse("- [ ] Prendre rdv #santé #priorité 🔼")
+        self.assertEqual(set(p.tags), {"#santé", "#priorité"})
+        self.assertEqual(p.description, "Prendre rdv")
+        self.assertEqual(p.priority, "medium")
 
     def test_all_dates(self):
         line = ("- [x] thing 🛫 2026-01-01 ⏳ 2026-02-02 📅 2026-03-03 "

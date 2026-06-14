@@ -25,7 +25,6 @@ from dataclasses import dataclass, field
 
 TASK_LINE_RE = re.compile(r"^\s*[-*+] \[.\] ")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-BLOCK_REF_RE = re.compile(r"(\s+\^[A-Za-z0-9-]+)\s*$")
 
 # Priority levels, ordered most → least urgent. This single declaration is the
 # source of truth; the name→emoji map, emoji→name reverse, and sortable rank are
@@ -68,10 +67,17 @@ ON_COMPLETION_VALUES = {"delete", "keep"}
 ID_CHARS = "A-Za-z0-9_-"
 ID_RE = re.compile(r"^[" + ID_CHARS + r"]+$")  # ids and dependency references
 
+# A trailing `` ^id`` block reference. Obsidian permits the same id alphabet as
+# 🆔/depends (including ``_``), so build it from ID_CHARS rather than a narrower
+# hand-written class that would leave ``^foo_bar`` glued to the description.
+BLOCK_REF_RE = re.compile(r"(\s+\^[" + ID_CHARS + r"]+)\s*$")
+
 # The ``#tag`` alphabet (project ``#p/x``, effort ``#t2``, ``#blocked``, …). One
 # definition shared by :data:`TAG_RE` and the trailing-metadata-run token below,
-# so a tag interleaved with signifiers is still recognised as metadata.
-_TAG_CHARS = "A-Za-z0-9_/-"
+# so a tag interleaved with signifiers is still recognised as metadata. ``\w``
+# (Unicode by default for str patterns) keeps accented tags — ``#santé``,
+# ``#priorité`` — which the Tasks plugin allows and this French vault uses.
+_TAG_CHARS = r"\w/-"
 
 # Characters of every signifier emoji — used both to find where the description
 # ends (insert tags before it) and to bound a recurrence rule, which runs until
@@ -495,8 +501,10 @@ def parse(line: str, *, file: str | None = None, line_no: int | None = None) -> 
         m = re.search(re.escape(emoji) + r"\s*(" + pat + r")", meta)
         return m.group(1) if m else None
 
-    pm = re.search(r"[" + PRIORITY_EMOJI + r"]", meta)
-    priority = PRIORITY_BY_EMOJI[pm.group(0)] if pm else None
+    # If a line carries more than one priority signifier, the Tasks plugin uses
+    # the highest, not the first encountered — match that.
+    found = [PRIORITY_BY_EMOJI[e] for e in re.findall(r"[" + PRIORITY_EMOJI + r"]", meta)]
+    priority = max(found, key=PRIORITY_RANK.get) if found else None
 
     return Task(
         raw=line,
