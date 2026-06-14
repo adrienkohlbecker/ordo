@@ -115,48 +115,40 @@ import datetime
 import json
 import os
 import sys
+from pathlib import Path
 
 _HERE = os.path.dirname(os.path.abspath(__file__))  # <root>/_mise/tasks
 sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "lib"))  # <root>/_mise/lib
 
 import taskquery  # noqa: E402
+import vault  # noqa: E402
 import vaulttasks  # noqa: E402
 
 PROJECT_ROOT = os.environ.get("MISE_PROJECT_ROOT") or os.path.dirname(os.path.dirname(_HERE))
 
 
-# Field name -> how to render it (string). Used by --fields (TSV) and as the
-# superset of keys emitted by --json. Aliases keep the CLI forgiving.
-def _join(xs):
-    return ",".join(xs) if xs else ""
+# Valid --fields / --json columns: every serialised Task field plus the computed
+# ``ref`` (file:line). Derived from vaulttasks.TASK_FIELDS so the single source of
+# truth is the Task dataclass — no parallel hand-maintained list to drift.
+FIELDS = ["ref", *vaulttasks.TASK_FIELDS]
 
 
-FIELDS = {
-    "ref": lambda t: f"{t.file}:{t.line}",
-    "file": lambda t: t.file or "",
-    "line": lambda t: "" if t.line is None else str(t.line),
-    "status": lambda t: t.status,
-    "description": lambda t: t.description,
-    "raw": lambda t: t.raw,
-    "tags": lambda t: _join(t.tags),
-    "project": lambda t: t.project or "",
-    "effort": lambda t: t.effort or "",
-    "priority": lambda t: t.priority or "",
-    "priority_rank": lambda t: str(t.priority_rank),
-    "start": lambda t: t.start or "",
-    "scheduled": lambda t: t.scheduled or "",
-    "due": lambda t: t.due or "",
-    "created": lambda t: t.created or "",
-    "cancelled": lambda t: t.cancelled or "",
-    "done_date": lambda t: t.done_date or "",
-    "recurrence": lambda t: t.recurrence or "",
-    "id": lambda t: t.id or "",
-    "on_completion": lambda t: t.on_completion or "",
-    "depends": lambda t: _join(t.depends),
-    "done": lambda t: str(t.done).lower(),
-    "recurring": lambda t: str(t.recurring).lower(),
-    "block_ref": lambda t: t.block_ref,
-}
+def _render(value) -> str:
+    """Render one task_to_dict value as a TSV cell."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, list):
+        return ",".join(value)
+    return str(value)
+
+
+def _record(task) -> dict:
+    """task_to_dict plus the computed ``ref`` column (file:line)."""
+    d = vaulttasks.task_to_dict(task)
+    d["ref"] = f"{task.file}:{task.line}"
+    return d
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -218,7 +210,7 @@ def emit(tasks, args) -> None:
         return
     if args.json:
         for t in tasks:
-            json.dump(vaulttasks.task_to_dict(t), sys.stdout, ensure_ascii=False)
+            json.dump(_record(t), sys.stdout, ensure_ascii=False)
             sys.stdout.write("\n")
         return
     if args.fields:
@@ -229,17 +221,21 @@ def emit(tasks, args) -> None:
         if not args.no_header:
             print("\t".join(names))
         for t in tasks:
-            print("\t".join(FIELDS[n](t) for n in names))
+            rec = _record(t)
+            print("\t".join(_render(rec[n]) for n in names))
         return
     for t in tasks:
         print(f"{t.file}:{t.line}\t{t.raw}")
 
 
 def run_check_dashboard(path: str, today: str) -> int:
-    full = path if os.path.isabs(path) else os.path.join(PROJECT_ROOT, path)
+    try:
+        full = vault.resolve_within(PROJECT_ROOT, path)
+    except vault.RefError as exc:
+        sys.exit(str(exc))
     if not os.path.exists(full):
         sys.exit(f"dashboard not found: {path}")
-    text = open(full, encoding="utf-8").read()
+    text = Path(full).read_text(encoding="utf-8")
     tasks = vaulttasks.load_active("all")
     results = taskquery.check_dashboard(text, tasks)
     # MISSING/DUPLICATE are broken references (real problems). DONE is by design
@@ -262,7 +258,13 @@ def run_check_dashboard(path: str, today: str) -> int:
 def main() -> None:
     args = build_parser().parse_args()
     today = args.today or datetime.date.today().isoformat()
+    try:
+        run(args, today)
+    except vaulttasks.ObsidianError as exc:
+        sys.exit(str(exc))
 
+
+def run(args, today: str) -> None:
     if args.check_dashboard:
         sys.exit(run_check_dashboard(args.check_dashboard, today))
 
@@ -301,20 +303,11 @@ def main() -> None:
         scheduled=args.scheduled,
         due=args.due,
         start=args.start,
+        week=args.week,
+        unscheduled=args.unscheduled,
         grep=args.grep,
         exclude_ids=args.exclude_id,
     )
-
-    if args.unscheduled:
-        tasks = [t for t in tasks if t.scheduled is None and t.due is None]
-
-    if args.week:
-        tasks = [
-            t for t in tasks
-            if taskquery.match_date(t.scheduled, args.week, today)
-            or taskquery.match_date(t.due, args.week, today)
-            or taskquery.match_date(t.start, args.week, today)
-        ]
 
     if args.sort:
         keys = [k.strip() for k in args.sort.split(",") if k.strip()]
