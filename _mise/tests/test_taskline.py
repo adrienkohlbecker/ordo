@@ -305,6 +305,11 @@ class Recurrence(unittest.TestCase):
         with self.assertRaises(TaskLineError):
             edit(DONE, recurrence="   ")
 
+    def test_reserved_char_rule_raises(self):
+        for bad in ("every week 📅 2026-01-01", "weird ^abc", "two\nlines"):
+            with self.subTest(bad=bad), self.assertRaises(TaskLineError):
+                edit(DONE, recurrence=bad)
+
 
 class OnCompletion(unittest.TestCase):
     def test_set_delete(self):
@@ -386,6 +391,16 @@ class Whitespace(unittest.TestCase):
         out = edit(RICH, add_tags=["#x"], due="2026-01-01")
         self.assertNotIn("\n", out)
 
+    def test_preserves_intentional_description_double_space(self):
+        # A deliberate double space in the description survives a metadata edit;
+        # only the metadata region is space-normalised.
+        out = edit("- [ ] hello   world 🔼", priority="high")
+        self.assertEqual(out, "- [ ] hello   world ⏫")
+
+    def test_collapses_metadata_gap_only(self):
+        out = edit("- [ ] hi   there #t2 🔼", remove_tags=["#t2"])
+        self.assertEqual(out, "- [ ] hi   there 🔼")
+
 
 class Status(unittest.TestCase):
     def test_get_status(self):
@@ -400,6 +415,14 @@ class Status(unittest.TestCase):
     def test_set_status_rejects_multichar(self):
         with self.assertRaises(TaskLineError):
             taskline.set_status("- [ ] a", "xx")
+
+    def test_set_status_rejects_corrupting_chars(self):
+        for bad in ("]", "[", "\n", "\r", "\t"):
+            with self.subTest(bad=bad), self.assertRaises(TaskLineError):
+                taskline.set_status("- [ ] a", bad)
+
+    def test_set_status_allows_space(self):
+        self.assertEqual(taskline.set_status("- [x] a", " "), "- [ ] a")
 
     def test_is_recurring(self):
         self.assertTrue(taskline.is_recurring(RECUR))
@@ -531,6 +554,15 @@ class ApplyStatus(unittest.TestCase):
     def test_rejects_multichar(self):
         with self.assertRaises(TaskLineError):
             self.st(DONE, "xx")
+
+    def test_completing_clears_stale_cancelled_date(self):
+        # ❌ written by `set --cancelled` must not survive completion.
+        stale = "- [ ] Buy milk ❌ 2026-01-01"
+        self.assertEqual(self.st(stale, "x"), "- [x] Buy milk ✅ 2026-06-14")
+
+    def test_cancelling_clears_stale_done_date(self):
+        stale = "- [ ] Buy milk ✅ 2026-01-01"
+        self.assertEqual(self.st(stale, "-"), "- [-] Buy milk ❌ 2026-06-14")
 
 
 class VaultEditTaskLine(unittest.TestCase):
@@ -673,6 +705,34 @@ class Parse(unittest.TestCase):
     def test_non_task_line_raises(self):
         with self.assertRaises(TaskLineError):
             parse("just prose")
+
+    def test_priority_emoji_in_prose_is_not_metadata(self):
+        # A bare priority emoji written in the description must not become the
+        # task's priority nor truncate the description.
+        p = parse("- [ ] remember the 🔼 button does nothing")
+        self.assertEqual(p.description, "remember the 🔼 button does nothing")
+        self.assertIsNone(p.priority)
+        self.assertEqual(p.priority_rank, 0)
+
+    def test_prose_emoji_before_real_metadata(self):
+        # The metadata region starts at the real trailing run, so prose emoji
+        # before it stay in the description and real metadata still parses.
+        p = parse("- [ ] press 🔼 then 📅 file it 📅 2026-01-01 🔼")
+        self.assertEqual(p.description, "press 🔼 then 📅 file it")
+        self.assertEqual(p.due, "2026-01-01")
+        self.assertEqual(p.priority, "medium")
+
+    def test_valued_signifier_in_prose_without_value(self):
+        # A 📅 in prose not followed by a date is not a due date.
+        p = parse("- [ ] check the 📅 calendar app")
+        self.assertEqual(p.description, "check the 📅 calendar app")
+        self.assertIsNone(p.due)
+
+    def test_scheduled_hourglass_variant(self):
+        # The Tasks plugin also emits ⌛ for scheduled; read it as scheduled.
+        p = parse("- [ ] x ⌛ 2026-02-02")
+        self.assertEqual(p.scheduled, "2026-02-02")
+        self.assertEqual(p.description, "x")
 
 
 if __name__ == "__main__":

@@ -27,18 +27,22 @@ TASK_LINE_RE = re.compile(r"^\s*[-*+] \[.\] ")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 BLOCK_REF_RE = re.compile(r"(\s+\^[A-Za-z0-9-]+)\s*$")
 
-PRIORITY = {
-    "highest": "🔺",
-    "high": "⏫",
-    "medium": "🔼",
-    "low": "🔽",
-    "lowest": "⏬",
-}
+# Priority levels, ordered most → least urgent. This single declaration is the
+# source of truth; the name→emoji map, emoji→name reverse, and sortable rank are
+# all derived from it so they can never drift out of sync.
+_PRIORITY_LEVELS = (
+    ("highest", "🔺"),
+    ("high", "⏫"),
+    ("medium", "🔼"),
+    ("low", "🔽"),
+    ("lowest", "⏬"),
+)
+PRIORITY = dict(_PRIORITY_LEVELS)
 PRIORITY_EMOJI = "".join(PRIORITY.values())
 PRIORITY_RE = re.compile(r"\s*[" + PRIORITY_EMOJI + r"]")
 # Reverse map (emoji -> name) and a sortable rank (higher = more urgent; 0 = unset).
-PRIORITY_BY_EMOJI = {emoji: name for name, emoji in PRIORITY.items()}
-PRIORITY_RANK = {"highest": 5, "high": 4, "medium": 3, "low": 2, "lowest": 1}
+PRIORITY_BY_EMOJI = {emoji: name for name, emoji in _PRIORITY_LEVELS}
+PRIORITY_RANK = {name: rank for rank, (name, _) in enumerate(reversed(_PRIORITY_LEVELS), 1)}
 
 # Date-valued signifiers (date as YYYY-MM-DD). ``done`` (✅) is managed by
 # apply_completion, so it is intentionally not in this edit map.
@@ -49,6 +53,9 @@ DATE_EMOJI = {
     "created": "➕",
     "cancelled": "❌",
 }
+# The Tasks plugin also accepts ⌛ for the scheduled date; we read both but only
+# ever emit the canonical ⏳.
+SCHEDULED_ALT_EMOJI = "⌛"
 DONE_DATE_EMOJI = "✅"
 RECURRENCE_EMOJI = "🔁"
 ID_EMOJI = "🆔"
@@ -56,23 +63,97 @@ DEPENDS_EMOJI = "⛔"
 ON_COMPLETION_EMOJI = "🏁"
 
 ON_COMPLETION_VALUES = {"delete", "keep"}
-ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")  # ids and dependency references
+# The 🆔 / dependency-id alphabet — one definition every id pattern is built from.
+# Keep the literal '-' last in any char class so it isn't read as a range.
+ID_CHARS = "A-Za-z0-9_-"
+ID_RE = re.compile(r"^[" + ID_CHARS + r"]+$")  # ids and dependency references
 
 # Characters of every signifier emoji — used both to find where the description
 # ends (insert tags before it) and to bound a recurrence rule, which runs until
 # the next signifier.
-_SIGNIFIER_CHARS = PRIORITY_EMOJI + "🔁🛫⏳📅➕✅❌🆔⛔🏁"
+_SIGNIFIER_CHARS = PRIORITY_EMOJI + "🔁🛫⏳⌛📅➕✅❌🆔⛔🏁"
 SIGNIFIER_RE = re.compile(r"[" + _SIGNIFIER_CHARS + r"]")
 
 _DATE_PAT = r"\d{4}-\d{2}-\d{2}"
-_ID_PAT = r"[A-Za-z0-9_-]+"
-_DEPENDS_PAT = r"[A-Za-z0-9_,-]+"
+_ID_PAT = r"[" + ID_CHARS + r"]+"
+_DEPENDS_PAT = r"[," + ID_CHARS + r"]+"
 # A recurrence rule runs until the next signifier. It may contain spaces but
 # must not swallow the whitespace before the following token, so it ends on a
 # non-space, non-signifier character.
 _RECURRENCE_PAT = (
     r"[^" + _SIGNIFIER_CHARS + r"\^]*[^" + _SIGNIFIER_CHARS + r"\^\s]"
 )
+
+# The trailing metadata region is a whitespace-separated run of these tokens.
+# Used to locate where the description ends: a signifier only starts the metadata
+# region if the rest of the line parses as a pure run of these (so a signifier
+# emoji written inside the description text is left in the description, not
+# mistaken for a priority/date/etc.). A *valued* signifier (date, id, depends,
+# on-completion) only counts when followed by a valid value; bare priority emoji
+# stand alone; 🔁 consumes free text up to the next signifier.
+_META_TOKEN_RES = (
+    re.compile(r"[" + PRIORITY_EMOJI + r"]"),
+    re.compile(r"[🛫⏳⌛📅➕✅❌]\s+" + _DATE_PAT),
+    re.compile(re.escape(ID_EMOJI) + r"\s+" + _ID_PAT),
+    re.compile(re.escape(DEPENDS_EMOJI) + r"\s+" + _DEPENDS_PAT),
+    re.compile(re.escape(ON_COMPLETION_EMOJI) + r"\s+\S+"),
+    re.compile(re.escape(RECURRENCE_EMOJI) + r"\s+" + _RECURRENCE_PAT),
+)
+
+
+def _is_metadata_run(s: str) -> bool:
+    """True if ``s`` is entirely a whitespace-separated run of signifier tokens."""
+    pos = 0
+    while pos < len(s):
+        if s[pos].isspace():
+            pos += 1
+            continue
+        for tok in _META_TOKEN_RES:
+            m = tok.match(s, pos)
+            if m and m.end() > pos:
+                pos = m.end()
+                break
+        else:
+            return False
+    return True
+
+
+def metadata_start(content: str) -> int | None:
+    """Index where the trailing metadata run begins in ``content``, else ``None``.
+
+    A signifier counts as metadata only when it sits at a whitespace/start
+    boundary *and* the remainder of the line parses as a pure run of signifier
+    tokens (:func:`_is_metadata_run`).
+    """
+    for m in SIGNIFIER_RE.finditer(content):
+        i = m.start()
+        if (i == 0 or content[i - 1].isspace()) and _is_metadata_run(content[i:]):
+            return i
+    return None
+
+
+def _split_checkbox(body: str) -> tuple[str, str]:
+    """Split ``body`` into its ``- [.] `` checkbox prefix and the content after."""
+    m = STATUS_RE.match(body)
+    return (body[: m.end()], body[m.end():]) if m else ("", body)
+
+
+def _normalize_spacing(body: str) -> str:
+    """Tidy spacing a setter may have left behind, without touching description text.
+
+    Collapses runs of 2+ spaces only in the trailing *metadata* region (where
+    removing a signifier can leave a gap) and normalises the description→metadata
+    seam to a single space, but preserves intentional internal spacing in the
+    description (e.g. a Markdown hard line-break or deliberate double space).
+    """
+    prefix, content = _split_checkbox(body)
+    start = metadata_start(content)
+    if start is None:
+        return (prefix + content).rstrip()
+    desc = content[:start].rstrip()
+    meta = re.sub(r"[ \t]{2,}", " ", content[start:])
+    joined = f"{desc} {meta}" if desc else meta
+    return (prefix + joined).rstrip()
 
 # The checkbox of a task line: ``- [`` <char> ``] ``.
 STATUS_RE = re.compile(r"^(\s*[-*+] \[)(.)(\] )")
@@ -185,6 +266,10 @@ def set_recurrence(body: str, rule: str) -> str:
     rule = rule.strip()
     if not rule:
         raise TaskLineError("recurrence rule must not be empty")
+    # A signifier emoji, block-ref caret, or newline in the rule would corrupt
+    # how the line re-parses (the rule runs until the next signifier).
+    if SIGNIFIER_RE.search(rule) or re.search(r"[\^\r\n]", rule):
+        raise TaskLineError(f"recurrence rule has a reserved character: {rule!r}")
     return append_token(remove_recurrence(body), f"{RECURRENCE_EMOJI} {rule}")
 
 
@@ -296,8 +381,7 @@ def apply_edits(
             else set_on_completion(body, on_completion)
         )
 
-    body = re.sub(r"[ \t]{2,}", " ", body).rstrip()
-    return body + block_ref
+    return _normalize_spacing(body) + block_ref
 
 
 def get_status(line: str) -> str:
@@ -308,9 +392,20 @@ def get_status(line: str) -> str:
     return match.group(2)
 
 
-def set_status(line: str, char: str) -> str:
+# Characters that would corrupt the checkbox or splice the line if used as a
+# status. A literal space is a valid status (todo), so it is not forbidden.
+_FORBIDDEN_STATUS_CHARS = frozenset("[]\n\r\t")
+
+
+def _check_status_char(char: str) -> None:
     if len(char) != 1:
         raise TaskLineError(f"status must be a single character, got: {char!r}")
+    if char in _FORBIDDEN_STATUS_CHARS:
+        raise TaskLineError(f"invalid status character: {char!r}")
+
+
+def set_status(line: str, char: str) -> str:
+    _check_status_char(char)
     return STATUS_RE.sub(lambda m: m.group(1) + char + m.group(3), line, count=1)
 
 
@@ -375,19 +470,16 @@ def parse(line: str, *, file: str | None = None, line_no: int | None = None) -> 
     project = next((t[len("#p/"):] for t in tags if t.startswith("#p/")), None)
     effort = next((t[1:] for t in tags if EFFORT_RE.match(t)), None)
 
-    signifier = SIGNIFIER_RE.search(content)
-    desc_part = content[: signifier.start()] if signifier else content
+    start = metadata_start(content)
+    desc_part = content if start is None else content[:start]
+    meta = "" if start is None else content[start:]
     description = re.sub(r"\s{2,}", " ", TAG_RE.sub("", desc_part)).strip()
 
-    def date(emoji: str) -> str | None:
-        m = re.search(re.escape(emoji) + r"\s*(" + _DATE_PAT + r")", content)
+    def value(emoji: str, pat: str = _DATE_PAT) -> str | None:
+        m = re.search(re.escape(emoji) + r"\s*(" + pat + r")", meta)
         return m.group(1) if m else None
 
-    def value(emoji: str, pat: str) -> str | None:
-        m = re.search(re.escape(emoji) + r"\s*(" + pat + r")", content)
-        return m.group(1) if m else None
-
-    pm = re.search(r"[" + PRIORITY_EMOJI + r"]", content)
+    pm = re.search(r"[" + PRIORITY_EMOJI + r"]", meta)
     priority = PRIORITY_BY_EMOJI[pm.group(0)] if pm else None
 
     return Task(
@@ -399,16 +491,16 @@ def parse(line: str, *, file: str | None = None, line_no: int | None = None) -> 
         effort=effort,
         priority=priority,
         priority_rank=PRIORITY_RANK.get(priority, 0),
-        start=date(DATE_EMOJI["start"]),
-        scheduled=date(DATE_EMOJI["scheduled"]),
-        due=date(DATE_EMOJI["due"]),
-        created=date(DATE_EMOJI["created"]),
-        cancelled=date(DATE_EMOJI["cancelled"]),
-        done_date=date(DONE_DATE_EMOJI),
+        start=value(DATE_EMOJI["start"]),
+        scheduled=value(DATE_EMOJI["scheduled"]) or value(SCHEDULED_ALT_EMOJI),
+        due=value(DATE_EMOJI["due"]),
+        created=value(DATE_EMOJI["created"]),
+        cancelled=value(DATE_EMOJI["cancelled"]),
+        done_date=value(DONE_DATE_EMOJI),
         recurrence=value(RECURRENCE_EMOJI, _RECURRENCE_PAT),
         id=value(ID_EMOJI, _ID_PAT),
         on_completion=value(ON_COMPLETION_EMOJI, r"\S+"),
-        depends=get_depends(content),
+        depends=get_depends(meta),
         block_ref=block_ref.strip(),
         file=file,
         line=line_no,
@@ -425,6 +517,10 @@ STATUS_STAMP = {
     ">": DATE_EMOJI["cancelled"],
 }
 
+# The two terminal date stamps are mutually exclusive: a task is done (✅) or
+# cancelled/superseded (❌), never both.
+TERMINAL_STAMPS = (DONE_DATE_EMOJI, DATE_EMOJI["cancelled"])
+
 
 def apply_status(line: str, *, target: str, today: str, guard_recurring: bool = True) -> str:
     """Set a task's status to ``target``, managing its terminal date signifier.
@@ -439,8 +535,7 @@ def apply_status(line: str, *, target: str, today: str, guard_recurring: bool = 
     recurrences — do it in the Obsidian UI). Cancelling an open recurring task is
     not a completion change, so it is allowed.
     """
-    if len(target) != 1:
-        raise TaskLineError(f"status must be a single character, got: {target!r}")
+    _check_status_char(target)
 
     current = get_status(line)
     changes_completion = (target in DONE_STATUS) != (current in DONE_STATUS)
@@ -453,15 +548,16 @@ def apply_status(line: str, *, target: str, today: str, guard_recurring: bool = 
     body, block_ref = split_block_ref(line)
     body = set_status(body, target)
 
-    old_stamp = STATUS_STAMP.get(current)
     new_stamp = STATUS_STAMP.get(target)
-    if old_stamp and old_stamp != new_stamp:
-        body = remove_date(body, old_stamp)
+    # Clear any stale terminal stamp (✅/❌) — including one written independently
+    # by `set --cancelled` — so done and cancelled can never coexist on a line.
+    for stamp in TERMINAL_STAMPS:
+        if stamp != new_stamp:
+            body = remove_date(body, stamp)
     if new_stamp and current != target:
         body = set_date(body, new_stamp, today)
 
-    body = re.sub(r"[ \t]{2,}", " ", body).rstrip()
-    return body + block_ref
+    return _normalize_spacing(body) + block_ref
 
 
 def apply_completion(line: str, *, action: str, today: str) -> str:
