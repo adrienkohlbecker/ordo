@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+#MISE description="Edit tasks: set metadata, complete, cancel, supersede, or set status — by ref or 🆔, single or batched"
+#MISE alias=["te"]
+# >>> generated usage spec — run `mise run gen-usage` after editing argparse >>>
+#USAGE cmd set {
+#USAGE   help "change task metadata"
+#USAGE   arg "[refs]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
+#USAGE   flag "--id" {
+#USAGE     help "target a task by 🆔 (repeatable)"
+#USAGE     var #true
+#USAGE     arg "<id>"
+#USAGE   }
+#USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
+#USAGE   flag "--dry-run" help="preview without writing" default=#false
+#USAGE   flag "--add-tag" {
+#USAGE     help "add a tag (repeatable)"
+#USAGE     var #true
+#USAGE     arg "<add-tag>"
+#USAGE   }
+#USAGE   flag "--remove-tag" {
+#USAGE     help "remove a tag (repeatable)"
+#USAGE     var #true
+#USAGE     arg "<remove-tag>"
+#USAGE   }
+#USAGE   flag "--priority" {
+#USAGE     help "set or clear priority"
+#USAGE     arg "<priority>" {
+#USAGE       choices "highest" "high" "medium" "low" "lowest" "none"
+#USAGE     }
+#USAGE   }
+#USAGE   flag "--start" {
+#USAGE     help "🛫 start date"
+#USAGE     arg "<start>"
+#USAGE   }
+#USAGE   flag "--scheduled" {
+#USAGE     help "⏳ scheduled date"
+#USAGE     arg "<scheduled>"
+#USAGE   }
+#USAGE   flag "--due" {
+#USAGE     help "📅 due date"
+#USAGE     arg "<due>"
+#USAGE   }
+#USAGE   flag "--created" {
+#USAGE     help "➕ created date"
+#USAGE     arg "<created>"
+#USAGE   }
+#USAGE   flag "--cancelled" {
+#USAGE     help "❌ cancelled date"
+#USAGE     arg "<cancelled>"
+#USAGE   }
+#USAGE   flag "--set-id" {
+#USAGE     help "set/clear the 🆔 task id"
+#USAGE     arg "<set-id>"
+#USAGE   }
+#USAGE   flag "--recurrence" {
+#USAGE     help "🔁 recurrence rule"
+#USAGE     arg "<recurrence>"
+#USAGE   }
+#USAGE   flag "--on-completion" {
+#USAGE     help "🏁 on-completion action"
+#USAGE     arg "<on-completion>" {
+#USAGE       choices "delete" "keep" "none"
+#USAGE     }
+#USAGE   }
+#USAGE   flag "--add-depends" {
+#USAGE     help "⛔ add dependency id (repeatable)"
+#USAGE     var #true
+#USAGE     arg "<add-depends>"
+#USAGE   }
+#USAGE   flag "--remove-depends" {
+#USAGE     help "⛔ remove dependency id (repeatable)"
+#USAGE     var #true
+#USAGE     arg "<remove-depends>"
+#USAGE   }
+#USAGE }
+#USAGE cmd complete {
+#USAGE   help "mark done, stamp ✅"
+#USAGE   arg "[refs]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
+#USAGE   flag "--id" {
+#USAGE     help "target a task by 🆔 (repeatable)"
+#USAGE     var #true
+#USAGE     arg "<id>"
+#USAGE   }
+#USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
+#USAGE   flag "--dry-run" help="preview without writing" default=#false
+#USAGE   flag "--toggle" help="toggle done/undone" default=#false
+#USAGE   flag "--undo" help="reopen to [ ], remove ✅" default=#false
+#USAGE }
+#USAGE cmd cancel {
+#USAGE   help "mark cancelled [-], stamp ❌"
+#USAGE   arg "[refs]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
+#USAGE   flag "--id" {
+#USAGE     help "target a task by 🆔 (repeatable)"
+#USAGE     var #true
+#USAGE     arg "<id>"
+#USAGE   }
+#USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
+#USAGE   flag "--dry-run" help="preview without writing" default=#false
+#USAGE   flag "--undo" help="reopen to [ ], remove ❌" default=#false
+#USAGE }
+#USAGE cmd supersede {
+#USAGE   help "mark duplicate [>], stamp ❌"
+#USAGE   arg "[refs]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
+#USAGE   flag "--id" {
+#USAGE     help "target a task by 🆔 (repeatable)"
+#USAGE     var #true
+#USAGE     arg "<id>"
+#USAGE   }
+#USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
+#USAGE   flag "--dry-run" help="preview without writing" default=#false
+#USAGE   flag "--undo" help="reopen to [ ], remove ❌" default=#false
+#USAGE }
+#USAGE cmd status {
+#USAGE   help "set an arbitrary status character"
+#USAGE   arg "[refs]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
+#USAGE   flag "--id" {
+#USAGE     help "target a task by 🆔 (repeatable)"
+#USAGE     var #true
+#USAGE     arg "<id>"
+#USAGE   }
+#USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
+#USAGE   flag "--dry-run" help="preview without writing" default=#false
+#USAGE   flag "--to" {
+#USAGE     help "status char, e.g. / for in-progress"
+#USAGE     required #true
+#USAGE     arg "<to>"
+#USAGE   }
+#USAGE }
+# <<< end generated usage spec <<<
+"""The single task-editing CLI. Targets one or many tasks by ref or 🆔 and edits
+them via a subcommand. The pure logic lives in ``lib/taskline.py`` (line edits)
+and ``lib/vault.py`` (safe read-modify-write); ids resolve through
+``lib/vaulttasks.py`` + ``lib/taskquery.py`` (the same index ``tq`` uses).
+
+Subcommands:
+    set         change Tasks-plugin metadata (tags, priority, dates, id, …)
+    complete    mark done, stamp ✅ today      (--toggle, --undo)
+    cancel      mark cancelled [-], stamp ❌    (--undo)
+    supersede   mark duplicate  [>], stamp ❌    (--undo)   # the "mark duplicate" idiom
+    status      set an arbitrary status char    (--to CHAR, e.g. / for in-progress)
+
+Targeting (every subcommand): positional refs ``<vault-path>:<line>`` and/or
+``--id ABC`` (repeatable) and/or ``--stdin`` (read the first tab-column of each
+line — pipes straight from ``mise run tq`` or ``tq --fields id``). A ref is
+``path:line``; anything else is treated as an id and resolved (errors if missing
+or carried by more than one task). ``--dry-run`` previews without writing.
+
+    REF=Projects/Example.md:37
+    mise run te -- set $REF --priority high --due 2026-07-01 --add-tag '#blocked'
+    mise run te -- complete --id k3m9p2
+    mise run te -- cancel --id 3x6c54
+    mise run tq -- --duplicate-ids --fields id | mise run te -- supersede --stdin
+    mise run tq -- --project alpha --grep draft --fields id | mise run te -- cancel --stdin
+
+Recurring (🔁) tasks: completing one is refused (exit non-zero, nothing written)
+— the Tasks plugin must roll it to the next occurrence in the Obsidian UI.
+Cancelling an *open* recurring task is allowed (it ends the series).
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import os
+import sys
+
+_HERE = os.path.dirname(os.path.abspath(__file__))  # <root>/_mise/tasks
+PROJECT_ROOT = os.environ.get("MISE_PROJECT_ROOT") or os.path.dirname(os.path.dirname(_HERE))
+sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "lib"))  # <root>/_mise/lib
+
+import taskedit  # noqa: E402
+import taskline  # noqa: E402
+import vault  # noqa: E402
+
+
+def add_targets(p: argparse.ArgumentParser) -> None:
+    p.add_argument("refs", nargs="*", metavar="REF", help="task ref(s) <vault-path>:<line>")
+    p.add_argument("--id", dest="ids", action="append", default=[], metavar="ID",
+                   help="target a task by 🆔 (repeatable)")
+    p.add_argument("--stdin", action="store_true",
+                   help="read refs/ids from stdin (first tab-column of each line)")
+    p.add_argument("--dry-run", action="store_true", help="preview without writing")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="task-edit", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("set", help="change task metadata")
+    add_targets(s)
+    s.add_argument("--add-tag", action="append", metavar="TAG", help="add a tag (repeatable)")
+    s.add_argument("--remove-tag", action="append", metavar="TAG", help="remove a tag (repeatable)")
+    s.add_argument("--priority", choices=[*taskline.PRIORITY, "none"], help="set or clear priority")
+    s.add_argument("--start", metavar="DATE|none", help="🛫 start date")
+    s.add_argument("--scheduled", metavar="DATE|none", help="⏳ scheduled date")
+    s.add_argument("--due", metavar="DATE|none", help="📅 due date")
+    s.add_argument("--created", metavar="DATE|none", help="➕ created date")
+    s.add_argument("--cancelled", metavar="DATE|none", help="❌ cancelled date")
+    s.add_argument("--set-id", dest="task_id", metavar="ID|none", help="set/clear the 🆔 task id")
+    s.add_argument("--recurrence", metavar="RULE|none", help="🔁 recurrence rule")
+    s.add_argument("--on-completion", choices=[*sorted(taskline.ON_COMPLETION_VALUES), "none"],
+                   help="🏁 on-completion action")
+    s.add_argument("--add-depends", action="append", metavar="ID", help="⛔ add dependency id (repeatable)")
+    s.add_argument("--remove-depends", action="append", metavar="ID", help="⛔ remove dependency id (repeatable)")
+
+    c = sub.add_parser("complete", help="mark done, stamp ✅")
+    add_targets(c)
+    g = c.add_mutually_exclusive_group()
+    g.add_argument("--toggle", action="store_true", help="toggle done/undone")
+    g.add_argument("--undo", action="store_true", help="reopen to [ ], remove ✅")
+
+    for name, helptext in (("cancel", "mark cancelled [-], stamp ❌"),
+                           ("supersede", "mark duplicate [>], stamp ❌")):
+        x = sub.add_parser(name, help=helptext)
+        add_targets(x)
+        x.add_argument("--undo", action="store_true", help="reopen to [ ], remove ❌")
+
+    st = sub.add_parser("status", help="set an arbitrary status character")
+    add_targets(st)
+    st.add_argument("--to", required=True, metavar="CHAR", help="status char, e.g. / for in-progress")
+
+    return p
+
+
+def _load_index() -> dict:
+    """Build the live id -> [tasks] index (only called when ids need resolving)."""
+    import taskquery
+    import vaulttasks
+    return taskquery.index_by_id(vaulttasks.load_active("all"))
+
+
+def collect_targets(args) -> list[str]:
+    """Resolve positional refs, --id, and --stdin into a deduped list of refs."""
+    stdin_lines = sys.stdin if args.stdin else ()
+    return taskedit.collect_targets(args.refs, args.ids, stdin_lines, _load_index)
+
+
+def make_transform(args, today: str):
+    if args.cmd == "set":
+        ops = [args.add_tag, args.remove_tag, args.priority is not None, args.start,
+               args.scheduled, args.due, args.created, args.cancelled, args.task_id,
+               args.recurrence, args.on_completion, args.add_depends, args.remove_depends]
+        if not any(ops):
+            sys.exit("nothing to do: pass at least one edit operation")
+        return lambda line: taskline.apply_edits(
+            line,
+            add_tags=args.add_tag or (), remove_tags=args.remove_tag or (),
+            priority=args.priority, start=args.start, scheduled=args.scheduled,
+            due=args.due, created=args.created, cancelled=args.cancelled,
+            task_id=args.task_id, recurrence=args.recurrence,
+            on_completion=args.on_completion,
+            add_depends=args.add_depends or (), remove_depends=args.remove_depends or (),
+        )
+
+    if args.cmd == "complete":
+        def transform(line):
+            if args.undo:
+                target = " "
+            elif args.toggle:
+                target = " " if taskline.get_status(line) in taskline.DONE_STATUS else "x"
+            else:
+                target = "x"
+            return taskline.apply_status(line, target=target, today=today)
+        return transform
+
+    if args.cmd in ("cancel", "supersede"):
+        target = " " if args.undo else {"cancel": "-", "supersede": ">"}[args.cmd]
+        return lambda line: taskline.apply_status(line, target=target, today=today)
+
+    if args.cmd == "status":
+        return lambda line: taskline.apply_status(line, target=args.to, today=today)
+
+    raise AssertionError(f"unhandled cmd {args.cmd!r}")
+
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+    today = datetime.date.today().isoformat()
+
+    transform = make_transform(args, today)
+    try:
+        refs = collect_targets(args)
+    except taskedit.TargetError as exc:
+        sys.exit(str(exc))
+    multi = len(refs) > 1
+
+    changed = unchanged = failed = 0
+    for ref in refs:
+        try:
+            original, edited, _ = vault.edit_task_line(
+                PROJECT_ROOT, ref, transform, dry_run=args.dry_run
+            )
+        except FileNotFoundError:
+            print(f"! {ref}\tfile not found under {PROJECT_ROOT}", file=sys.stderr)
+            failed += 1
+            continue
+        except (vault.RefError, taskline.TaskLineError) as exc:
+            print(f"! {ref}\t{exc}", file=sys.stderr)
+            failed += 1
+            continue
+
+        if edited == original:
+            unchanged += 1
+            print(f"= {ref}\t(no change)")
+        else:
+            changed += 1
+            print(f"- {ref}\t{original}")
+            print(f"+ {ref}\t{edited}")
+
+    if multi or failed:
+        bits = [f"{changed} changed", f"{unchanged} unchanged"]
+        if failed:
+            bits.append(f"{failed} failed")
+        if args.dry_run:
+            bits.append("dry-run")
+        print(f"({', '.join(bits)})", file=sys.stderr)
+    elif args.dry_run and changed:
+        print("(dry run; not written)")
+
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

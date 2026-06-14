@@ -1,0 +1,270 @@
+"""Unit tests for the pure query/sort/dashboard logic in taskquery.py.
+
+Run with `mise run test`, or `python3 -m unittest` from the project root.
+"""
+
+import os
+import sys
+import unittest
+
+# This file lives at <root>/_mise/tests/; the shared lib is at <root>/_mise/lib.
+_DOT_MISE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(_DOT_MISE, "lib"))
+
+import taskline  # noqa: E402
+import taskquery as tq  # noqa: E402
+
+TODAY = "2026-06-14"  # a Sunday (ISO week 2026-W24)
+
+
+def task(line, *, file="Daily/x.md", line_no=1):
+    return taskline.parse(line, file=file, line_no=line_no)
+
+
+# A small fixture corpus covering the interesting axes.
+CORPUS = [
+    task("- [ ] Review the draft #p/alpha #t0 🔼 📅 2026-06-16 🆔 aaaaaa", line_no=1),
+    task("- [ ] Submit abstract #p/beta #t1 🔺 📅 2026-06-10 🆔 bbbbbb", line_no=2),  # overdue
+    task("- [ ] Idea: add examples #p/gamma #t3 ⏬ 🆔 cccccc", line_no=3),  # no dates
+    task("- [ ] Review the queue #p/alpha #t0 🔼 🔁 every week 🛫 2026-06-15 🆔 dddddd", line_no=4),
+    task("- [ ] Wait on approval #p/omega #t1 #blocked ⏳ 2026-06-18 🆔 eeeeee", line_no=5),
+    task("- [x] Done thing #p/alpha #t1 ✅ 2026-06-12 🆔 ffffff", line_no=6),
+    task("- [-] Cancelled thing #p/beta 🆔 gggggg", line_no=7),
+]
+
+
+class Weeks(unittest.TestCase):
+    def test_week_bounds(self):
+        # ISO week 2026-W25 is Mon 2026-06-15 .. Sun 2026-06-21.
+        self.assertEqual(tq.week_bounds(2026, 25), ("2026-06-15", "2026-06-21"))
+
+    def test_resolve_current(self):
+        # 2026-06-14 is the Sunday of W24 (Mon 06-08 .. Sun 06-14).
+        self.assertEqual(tq.resolve_week("current", TODAY), ("2026-06-08", "2026-06-14"))
+        self.assertEqual(tq.resolve_week("this-week", TODAY), ("2026-06-08", "2026-06-14"))
+
+    def test_resolve_next(self):
+        self.assertEqual(tq.resolve_week("next", TODAY), ("2026-06-15", "2026-06-21"))
+
+    def test_resolve_label(self):
+        self.assertEqual(tq.resolve_week("2026-W25", TODAY), ("2026-06-15", "2026-06-21"))
+        self.assertEqual(tq.resolve_week("2026-w25", TODAY), ("2026-06-15", "2026-06-21"))
+
+    def test_bad_week_raises(self):
+        with self.assertRaises(ValueError):
+            tq.resolve_week("someday", TODAY)
+
+
+class Ranges(unittest.TestCase):
+    def test_single_date(self):
+        self.assertEqual(tq.resolve_range("2026-06-16", TODAY), ("2026-06-16", "2026-06-16"))
+
+    def test_closed_range(self):
+        self.assertEqual(
+            tq.resolve_range("2026-06-01:2026-06-30", TODAY),
+            ("2026-06-01", "2026-06-30"),
+        )
+
+    def test_open_ranges(self):
+        self.assertEqual(tq.resolve_range(":2026-06-30", TODAY), (None, "2026-06-30"))
+        self.assertEqual(tq.resolve_range("2026-06-01:", TODAY), ("2026-06-01", None))
+
+    def test_week_in_range(self):
+        self.assertEqual(tq.resolve_range("next", TODAY), ("2026-06-15", "2026-06-21"))
+
+    def test_bad_bound_raises(self):
+        with self.assertRaises(ValueError):
+            tq.resolve_range("2026-6-1:2026-06-30", TODAY)
+
+
+class MatchDate(unittest.TestCase):
+    def test_none_and_set(self):
+        self.assertTrue(tq.match_date(None, "none", TODAY))
+        self.assertFalse(tq.match_date("2026-06-16", "none", TODAY))
+        self.assertTrue(tq.match_date("2026-06-16", "any", TODAY))
+        self.assertFalse(tq.match_date(None, "any", TODAY))
+
+    def test_overdue(self):
+        self.assertTrue(tq.match_date("2026-06-10", "overdue", TODAY))
+        self.assertFalse(tq.match_date("2026-06-14", "overdue", TODAY))  # today is not overdue
+        self.assertFalse(tq.match_date("2026-06-20", "overdue", TODAY))
+
+    def test_today(self):
+        self.assertTrue(tq.match_date(TODAY, "today", TODAY))
+        self.assertFalse(tq.match_date("2026-06-15", "today", TODAY))
+
+    def test_week_membership(self):
+        self.assertTrue(tq.match_date("2026-06-16", "next", TODAY))
+        self.assertFalse(tq.match_date("2026-06-16", "current", TODAY))
+
+    def test_range_membership(self):
+        self.assertTrue(tq.match_date("2026-06-16", "2026-06-15:2026-06-21", TODAY))
+        self.assertFalse(tq.match_date("2026-06-22", "2026-06-15:2026-06-21", TODAY))
+
+
+class Query(unittest.TestCase):
+    def test_project(self):
+        got = tq.query(CORPUS, today=TODAY, project="alpha")
+        self.assertEqual({t.id for t in got}, {"aaaaaa", "dddddd", "ffffff"})
+
+    def test_project_prefix_stripped(self):
+        got = tq.query(CORPUS, today=TODAY, project="#p/beta")
+        self.assertEqual({t.id for t in got}, {"bbbbbb", "gggggg"})
+
+    def test_done_filter(self):
+        self.assertEqual({t.id for t in tq.query(CORPUS, today=TODAY, done=True)}, {"ffffff"})
+        ids = {t.id for t in tq.query(CORPUS, today=TODAY, done=False)}
+        self.assertNotIn("ffffff", ids)
+
+    def test_effort(self):
+        self.assertEqual({t.id for t in tq.query(CORPUS, today=TODAY, effort="t0")}, {"aaaaaa", "dddddd"})
+        # leading # tolerated
+        self.assertEqual({t.id for t in tq.query(CORPUS, today=TODAY, effort="#t3")}, {"cccccc"})
+
+    def test_priority_set(self):
+        got = tq.query(CORPUS, today=TODAY, priority=["highest", "high"])
+        self.assertEqual({t.id for t in got}, {"bbbbbb"})
+
+    def test_min_priority(self):
+        got = tq.query(CORPUS, today=TODAY, min_priority="medium")
+        # medium(3)+ : the two 🔼 and the 🔺; not ⏬(1)
+        self.assertEqual({t.id for t in got}, {"aaaaaa", "bbbbbb", "dddddd"})
+
+    def test_bad_min_priority(self):
+        with self.assertRaises(ValueError):
+            tq.query(CORPUS, today=TODAY, min_priority="urgent")
+
+    def test_tags_all_required(self):
+        got = tq.query(CORPUS, today=TODAY, tags=["#blocked"])
+        self.assertEqual({t.id for t in got}, {"eeeeee"})
+
+    def test_recurring(self):
+        self.assertEqual({t.id for t in tq.query(CORPUS, today=TODAY, recurring=True)}, {"dddddd"})
+
+    def test_blocked(self):
+        self.assertEqual({t.id for t in tq.query(CORPUS, today=TODAY, blocked=True)}, {"eeeeee"})
+
+    def test_has_id(self):
+        # every fixture has an id
+        self.assertEqual(len(tq.query(CORPUS, today=TODAY, has_id=True)), len(CORPUS))
+        self.assertEqual(tq.query(CORPUS, today=TODAY, has_id=False), [])
+
+    def test_due_overdue(self):
+        self.assertEqual({t.id for t in tq.query(CORPUS, today=TODAY, due="overdue")}, {"bbbbbb"})
+
+    def test_due_next_week(self):
+        self.assertEqual({t.id for t in tq.query(CORPUS, today=TODAY, due="next")}, {"aaaaaa"})
+
+    def test_scheduled_none(self):
+        # tasks with no scheduled date
+        got = tq.query(CORPUS, today=TODAY, scheduled="none")
+        self.assertNotIn("eeeeee", {t.id for t in got})  # eeeeee has ⏳
+
+    def test_grep(self):
+        self.assertEqual({t.id for t in tq.query(CORPUS, today=TODAY, grep="draft")}, {"aaaaaa"})
+        self.assertEqual({t.id for t in tq.query(CORPUS, today=TODAY, grep="DRAFT")}, {"aaaaaa"})
+
+    def test_exclude_ids(self):
+        got = tq.query(CORPUS, today=TODAY, project="alpha", exclude_ids=["ffffff"])
+        self.assertEqual({t.id for t in got}, {"aaaaaa", "dddddd"})
+
+    def test_combined(self):
+        got = tq.query(CORPUS, today=TODAY, project="alpha", done=False, effort="t0")
+        self.assertEqual({t.id for t in got}, {"aaaaaa", "dddddd"})
+
+
+class Sort(unittest.TestCase):
+    def test_priority_desc(self):
+        got = tq.sort_tasks(CORPUS, ["-priority"])
+        # 🔺(bbbbbb) first; unset (gggggg) last
+        self.assertEqual(got[0].id, "bbbbbb")
+        self.assertEqual(got[-1].id, "gggggg")
+
+    def test_due_asc_none_last(self):
+        got = tq.sort_tasks(CORPUS, ["due"])
+        due_order = [t.id for t in got if t.due]
+        self.assertEqual(due_order, ["bbbbbb", "aaaaaa"])  # 06-10 before 06-16
+        self.assertIsNone(got[-1].due)  # a date-less task sorts last
+
+    def test_multikey(self):
+        # project asc, then due asc within project
+        got = tq.sort_tasks(CORPUS, ["project", "due"])
+        ids = [t.id for t in got]
+        # alpha group (alphabetically first project) before beta/gamma/omega
+        self.assertLess(ids.index("aaaaaa"), ids.index("bbbbbb"))
+
+    def test_unknown_key_raises(self):
+        with self.assertRaises(ValueError):
+            tq.sort_tasks(CORPUS, ["frobnicate"])
+
+
+DASHBOARD = """\
+# Braindump
+
+## This week
+
+```tasks
+filter by function ['aaaaaa','bbbbbb','dddddd'].includes(task.id)
+sort by function ['aaaaaa','bbbbbb','dddddd'].indexOf(task.id)
+short mode
+```
+
+## Stale
+
+```tasks
+filter by function ['ffffff','gggggg','zzzzzz'].includes(task.id)
+short mode
+```
+
+## Dup ref
+
+```tasks
+filter by function ['aaaaaa'].includes(task.id)
+```
+"""
+
+
+class Dashboards(unittest.TestCase):
+    def test_ids_prefers_includes_no_double_count(self):
+        ids = tq.dashboard_ids(DASHBOARD)
+        # first section has both includes+indexOf of the same 3 ids -> counted once each
+        self.assertEqual(ids.count("aaaaaa"), 2)  # once in section 1, once in "Dup ref"
+        self.assertEqual(ids.count("bbbbbb"), 1)
+
+    def test_indexof_fallback(self):
+        only_sort = "```tasks\nsort by function ['xxxxxx','yyyyyy'].indexOf(task.id)\n```"
+        self.assertEqual(tq.dashboard_ids(only_sort), ["xxxxxx", "yyyyyy"])
+
+    def test_check_dashboard_labels(self):
+        results = tq.check_dashboard(DASHBOARD, CORPUS)
+        by_id = {}
+        for r in results:
+            by_id.setdefault(r["id"], []).append(r["status"])
+        self.assertEqual(by_id["aaaaaa"], ["OK", "DUPLICATE"])  # 2nd ref is the duplicate
+        self.assertEqual(by_id["bbbbbb"], ["OK"])
+        self.assertEqual(by_id["ffffff"], ["DONE"])
+        self.assertEqual(by_id["gggggg"], ["CANCELLED"])
+        self.assertEqual(by_id["zzzzzz"], ["MISSING"])
+
+    def test_check_dashboard_multiple_tasks_same_id(self):
+        dup = CORPUS + [task("- [ ] Another bbbbbb #p/x 🆔 bbbbbb", line_no=9)]
+        results = tq.check_dashboard("['bbbbbb'].includes(task.id)", dup)
+        self.assertEqual(results[0]["status"], "DUPLICATE")
+
+    def test_duplicate_ids(self):
+        dup = CORPUS + [task("- [ ] clone #p/x 🆔 aaaaaa", line_no=9)]
+        self.assertEqual(set(tq.duplicate_ids(dup)), {"aaaaaa"})
+
+    def test_resolve(self):
+        out = tq.resolve(CORPUS, ["bbbbbb", "zzzzzz"])
+        self.assertEqual(out["bbbbbb"].id, "bbbbbb")
+        self.assertIsNone(out["zzzzzz"])
+
+    def test_resolve_ambiguous_is_none(self):
+        dup = CORPUS + [task("- [ ] clone #p/x 🆔 aaaaaa", line_no=9)]
+        out = tq.resolve(dup, ["aaaaaa"])
+        self.assertIsNone(out["aaaaaa"])
+
+
+if __name__ == "__main__":
+    unittest.main()

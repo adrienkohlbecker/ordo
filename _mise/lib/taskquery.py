@@ -1,0 +1,328 @@
+"""Pure filtering, sorting and dashboard-integrity logic over parsed tasks.
+
+This is the query brain: it operates only on lists of :class:`taskline.Task`
+records and plain strings, with **no file or process I/O** (the loading lives in
+``vaulttasks.py``), so every function here is deterministic and unit-testable.
+``today`` is always passed in as a ``YYYY-MM-DD`` string rather than read from
+the clock, for the same reason.
+
+Three groups of helpers:
+
+* **Dates / weeks** — resolve ``this-week`` / ``next-week`` / ``YYYY-Www`` /
+  explicit ranges to ISO date bounds, and match a task's date field against a
+  spec (``none`` / ``overdue`` / ``today`` / a week / a range).
+* **Filtering & sorting** — :func:`query` applies the full filter set;
+  :func:`sort_tasks` orders by one or more keys (``-`` prefix = descending),
+  always sorting missing values last.
+* **Dashboards** — :func:`dashboard_ids` pulls the ``🆔`` arrays out of a
+  curated dashboard's ``filter by function [...]`` blocks, and
+  :func:`check_dashboard` reports each referenced id as OK / MISSING / DONE /
+  CANCELLED / MIGRATED / DUPLICATE so a re-planning edit can be verified.
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+import re
+from collections import OrderedDict
+
+import taskline
+
+# ---------------------------------------------------------------------------
+# Dates and weeks
+# ---------------------------------------------------------------------------
+
+_ISO_WEEK_RE = re.compile(r"^(\d{4})-[Ww](\d{1,2})$")
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _to_date(iso: str) -> _dt.date:
+    return _dt.date.fromisoformat(iso)
+
+
+def week_bounds(year: int, week: int) -> tuple[str, str]:
+    """ISO (Mon..Sun) bounds of an ISO week, as ``YYYY-MM-DD`` strings."""
+    monday = _dt.date.fromisocalendar(year, week, 1)
+    sunday = _dt.date.fromisocalendar(year, week, 7)
+    return monday.isoformat(), sunday.isoformat()
+
+
+def resolve_week(spec: str, today: str) -> tuple[str, str]:
+    """Resolve a week spec to ``(monday, sunday)`` ISO date strings.
+
+    ``spec`` is ``"current"``/``"this-week"``, ``"next"``/``"next-week"``, or an
+    ISO week label ``"YYYY-Www"``.
+    """
+    if spec in ("current", "this-week"):
+        y, w, _ = _to_date(today).isocalendar()
+        return week_bounds(y, w)
+    if spec in ("next", "next-week"):
+        y, w, _ = (_to_date(today) + _dt.timedelta(days=7)).isocalendar()
+        return week_bounds(y, w)
+    m = _ISO_WEEK_RE.match(spec)
+    if m:
+        return week_bounds(int(m.group(1)), int(m.group(2)))
+    raise ValueError(f"not a week spec: {spec!r}")
+
+
+def resolve_range(spec: str, today: str) -> tuple[str | None, str | None]:
+    """Resolve a date-range spec to inclusive ``(lo, hi)`` ISO bounds.
+
+    ``None`` on a side means open-ended. Accepts a week spec, a single date, or
+    ``"<lo>:<hi>"`` (either side may be empty for an open range).
+    """
+    if spec in ("current", "this-week", "next", "next-week") or _ISO_WEEK_RE.match(spec):
+        return resolve_week(spec, today)
+    if ":" in spec:
+        lo, _, hi = spec.partition(":")
+        lo = lo.strip() or None
+        hi = hi.strip() or None
+        for side in (lo, hi):
+            if side is not None and not _DATE_RE.match(side):
+                raise ValueError(f"range bound must be YYYY-MM-DD: {side!r}")
+        return lo, hi
+    if _DATE_RE.match(spec):
+        return spec, spec
+    raise ValueError(f"not a date range: {spec!r}")
+
+
+def match_date(value: str | None, spec: str, today: str) -> bool:
+    """Test a task's date field (``value``, possibly ``None``) against ``spec``.
+
+    Special specs: ``none``/``unset`` (field absent), ``any``/``set`` (present),
+    ``overdue`` (before today), ``today``. Anything else is treated as a range
+    via :func:`resolve_range` (week label, single date, or ``lo:hi``).
+    """
+    if spec in ("none", "unset"):
+        return value is None
+    if value is None:
+        return False
+    if spec in ("any", "set"):
+        return True
+    if spec == "overdue":
+        return value < today
+    if spec == "today":
+        return value == today
+    lo, hi = resolve_range(spec, today)
+    return (lo is None or value >= lo) and (hi is None or value <= hi)
+
+
+# ---------------------------------------------------------------------------
+# Filtering
+# ---------------------------------------------------------------------------
+
+# A task is "blocked" if explicitly tagged #blocked (the vault's convention for
+# waiting-on-external-dependency) or if it declares Tasks-plugin dependencies.
+def is_blocked(task: taskline.Task) -> bool:
+    return "#blocked" in task.tags or bool(task.depends)
+
+
+def _norm_priorities(priority) -> set[str]:
+    if isinstance(priority, str):
+        priority = [priority]
+    return {p.lower() for p in priority}
+
+
+def query(
+    tasks,
+    *,
+    today: str,
+    done: bool | None = None,
+    project=None,
+    tags=(),
+    priority=None,
+    min_priority: str | None = None,
+    effort=None,
+    recurring: bool | None = None,
+    blocked: bool | None = None,
+    has_id: bool | None = None,
+    scheduled: str | None = None,
+    due: str | None = None,
+    start: str | None = None,
+    grep: str | None = None,
+    exclude_ids=(),
+):
+    """Return the subset of ``tasks`` matching every supplied criterion.
+
+    ``None`` arguments are ignored. ``project``/``effort`` match the bare value
+    (``"alpha"``, ``"t2"``). ``tags`` is an iterable that must *all* be present.
+    ``priority`` is a name or iterable of names; ``min_priority`` is a single
+    name and keeps tasks at least that urgent. ``scheduled``/``due``/``start``
+    are date specs (see :func:`match_date`). ``grep`` is a case-insensitive
+    substring matched against the raw line. ``exclude_ids`` drops tasks by id.
+    """
+    project = project[len("#p/"):] if isinstance(project, str) and project.startswith("#p/") else project
+    effort = effort.lstrip("#") if isinstance(effort, str) else effort
+    want_tags = [taskline.normalize_tag(t) for t in tags]
+    prio_set = _norm_priorities(priority) if priority is not None else None
+    min_rank = taskline.PRIORITY_RANK.get(min_priority.lower()) if min_priority else None
+    if min_priority and min_rank is None:
+        raise ValueError(f"unknown priority: {min_priority!r}")
+    exclude = set(exclude_ids)
+    needle = grep.lower() if grep else None
+
+    out = []
+    for t in tasks:
+        if done is not None and t.done != done:
+            continue
+        if project is not None and t.project != project:
+            continue
+        if effort is not None and t.effort != effort:
+            continue
+        if want_tags and not all(tag in t.tags for tag in want_tags):
+            continue
+        if prio_set is not None and t.priority not in prio_set:
+            continue
+        if min_rank is not None and t.priority_rank < min_rank:
+            continue
+        if recurring is not None and t.recurring != recurring:
+            continue
+        if blocked is not None and is_blocked(t) != blocked:
+            continue
+        if has_id is not None and (t.id is not None) != has_id:
+            continue
+        if scheduled is not None and not match_date(t.scheduled, scheduled, today):
+            continue
+        if due is not None and not match_date(t.due, due, today):
+            continue
+        if start is not None and not match_date(t.start, start, today):
+            continue
+        if needle is not None and needle not in t.raw.lower():
+            continue
+        if exclude and t.id in exclude:
+            continue
+        out.append(t)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Sorting
+# ---------------------------------------------------------------------------
+
+_SORT_VALUE = {
+    "priority": lambda t: t.priority_rank or None,  # 0 (unset) sorts last
+    "due": lambda t: t.due,
+    "scheduled": lambda t: t.scheduled,
+    "start": lambda t: t.start,
+    "created": lambda t: t.created,
+    "cancelled": lambda t: t.cancelled,
+    "project": lambda t: t.project,
+    "effort": lambda t: t.effort,
+    "file": lambda t: t.file,
+    "line": lambda t: t.line,
+    "description": lambda t: t.description.lower(),
+    "id": lambda t: t.id,
+}
+
+
+def sort_tasks(tasks, keys):
+    """Stable multi-key sort. Each key is a field name, ``-`` prefix = descending.
+
+    Recognised keys are those in :data:`_SORT_VALUE`. Tasks whose value for a key
+    is missing always sort last, regardless of direction. Later keys are less
+    significant (applied via successive stable sorts, least-significant first).
+    """
+    result = list(tasks)
+    for key in reversed(list(keys)):
+        desc = key.startswith("-")
+        name = key[1:] if desc else key
+        if name not in _SORT_VALUE:
+            raise ValueError(f"unknown sort key: {name!r}")
+        getter = _SORT_VALUE[name]
+        present = [t for t in result if getter(t) is not None]
+        absent = [t for t in result if getter(t) is None]
+        present.sort(key=getter, reverse=desc)
+        result = present + absent
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Dashboards
+# ---------------------------------------------------------------------------
+
+# `['a','b'].includes(task.id)` (filter) and `[...].indexOf(task.id)` (sort) hold
+# the same ids; prefer the `includes` arrays so we don't double-count.
+_INCLUDES_RE = re.compile(r"\[([^\]]*)\]\s*\.\s*includes\s*\(\s*task\.id\s*\)")
+_INDEXOF_RE = re.compile(r"\[([^\]]*)\]\s*\.\s*indexOf\s*\(\s*task\.id\s*\)")
+_ID_TOKEN_RE = re.compile(r"['\"]([A-Za-z0-9_-]+)['\"]")
+
+
+def dashboard_ids(text: str) -> list[str]:
+    """Ordered list of task ids referenced by a dashboard's ``🆔`` arrays.
+
+    Reads the ``[...]​.includes(task.id)`` arrays (falling back to
+    ``.indexOf`` if a section only has a sort array). Order follows the file;
+    intra-dashboard duplicates are preserved so :func:`check_dashboard` can flag
+    them.
+    """
+    arrays = _INCLUDES_RE.findall(text) or _INDEXOF_RE.findall(text)
+    ids: list[str] = []
+    for arr in arrays:
+        ids.extend(_ID_TOKEN_RE.findall(arr))
+    return ids
+
+
+def index_by_id(tasks) -> dict[str, list[taskline.Task]]:
+    """Group tasks by their ``🆔`` id (tasks without an id are skipped)."""
+    by_id: dict[str, list[taskline.Task]] = {}
+    for t in tasks:
+        if t.id:
+            by_id.setdefault(t.id, []).append(t)
+    return by_id
+
+
+def duplicate_ids(tasks) -> dict[str, list[taskline.Task]]:
+    """Ids carried by more than one task — these break id-based references."""
+    return {i: ts for i, ts in index_by_id(tasks).items() if len(ts) > 1}
+
+
+# Status-char → integrity label for a single task an id resolves to.
+_STATUS_LABEL = {"x": "DONE", "X": "DONE", "-": "CANCELLED", ">": "MIGRATED"}
+
+
+def check_dashboard(text: str, tasks) -> list[dict]:
+    """Verify every id a dashboard references against the vault's tasks.
+
+    ``tasks`` should be *all* tasks (todo + done/cancelled) so completed ones can
+    be told apart from missing ones. Returns one record per dashboard reference,
+    in file order, each ``{"id", "status", "task"}`` where ``status`` is:
+
+    * ``DUPLICATE`` — id referenced twice in the dashboard, or carried by
+      multiple tasks (``task`` is ``None`` for the latter);
+    * ``MISSING`` — no task in the vault has this id;
+    * ``DONE`` / ``CANCELLED`` / ``MIGRATED`` — the task exists but is no longer
+      live (a stale reference to clean up);
+    * ``OK`` — exactly one live task carries the id.
+    """
+    by_id = index_by_id(tasks)
+    seen: set[str] = set()
+    results: list[dict] = []
+    for ref in dashboard_ids(text):
+        if ref in seen:
+            results.append({"id": ref, "status": "DUPLICATE", "task": None})
+            continue
+        seen.add(ref)
+        matches = by_id.get(ref, [])
+        if not matches:
+            results.append({"id": ref, "status": "MISSING", "task": None})
+        elif len(matches) > 1:
+            results.append({"id": ref, "status": "DUPLICATE", "task": None})
+        else:
+            task = matches[0]
+            label = _STATUS_LABEL.get(task.status, "OK")
+            results.append({"id": ref, "status": label, "task": task})
+    return results
+
+
+def resolve(tasks, ids) -> "OrderedDict[str, taskline.Task | None]":
+    """Map each requested id (in order) to its single task, or ``None``.
+
+    A value of ``None`` means the id is missing or ambiguous (carried by more
+    than one task). Use :func:`duplicate_ids` to tell those two cases apart.
+    """
+    by_id = index_by_id(tasks)
+    out: "OrderedDict[str, taskline.Task | None]" = OrderedDict()
+    for i in ids:
+        matches = by_id.get(i, [])
+        out[i] = matches[0] if len(matches) == 1 else None
+    return out
