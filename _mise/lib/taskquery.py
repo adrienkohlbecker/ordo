@@ -71,8 +71,10 @@ def resolve_range(spec: str, today: str) -> tuple[str | None, str | None]:
     ``None`` on a side means open-ended. Accepts a week spec, a single date, or
     ``"<lo>:<hi>"`` (either side may be empty for an open range).
     """
-    if spec in ("current", "this-week", "next", "next-week") or _ISO_WEEK_RE.match(spec):
+    try:
         return resolve_week(spec, today)
+    except ValueError:
+        pass
     if ":" in spec:
         lo, _, hi = spec.partition(":")
         lo = lo.strip() or None
@@ -139,6 +141,8 @@ def query(
     scheduled: str | None = None,
     due: str | None = None,
     start: str | None = None,
+    week: str | None = None,
+    unscheduled: bool = False,
     grep: str | None = None,
     exclude_ids=(),
 ):
@@ -148,7 +152,9 @@ def query(
     (``"alpha"``, ``"t2"``). ``tags`` is an iterable that must *all* be present.
     ``priority`` is a name or iterable of names; ``min_priority`` is a single
     name and keeps tasks at least that urgent. ``scheduled``/``due``/``start``
-    are date specs (see :func:`match_date`). ``grep`` is a case-insensitive
+    are date specs (see :func:`match_date`). ``week`` keeps tasks whose
+    scheduled *or* due *or* start date falls in that week; ``unscheduled`` keeps
+    tasks with neither a scheduled nor a due date. ``grep`` is a case-insensitive
     substring matched against the raw line. ``exclude_ids`` drops tasks by id.
     """
     project = project[len("#p/"):] if isinstance(project, str) and project.startswith("#p/") else project
@@ -186,6 +192,14 @@ def query(
         if due is not None and not match_date(t.due, due, today):
             continue
         if start is not None and not match_date(t.start, start, today):
+            continue
+        if week is not None and not (
+            match_date(t.scheduled, week, today)
+            or match_date(t.due, week, today)
+            or match_date(t.start, week, today)
+        ):
+            continue
+        if unscheduled and (t.scheduled is not None or t.due is not None):
             continue
         if needle is not None and needle not in t.raw.lower():
             continue
@@ -244,21 +258,27 @@ def sort_tasks(tasks, keys):
 # the same ids; prefer the `includes` arrays so we don't double-count.
 _INCLUDES_RE = re.compile(r"\[([^\]]*)\]\s*\.\s*includes\s*\(\s*task\.id\s*\)")
 _INDEXOF_RE = re.compile(r"\[([^\]]*)\]\s*\.\s*indexOf\s*\(\s*task\.id\s*\)")
-_ID_TOKEN_RE = re.compile(r"['\"]([A-Za-z0-9_-]+)['\"]")
+_ID_TOKEN_RE = re.compile(r"['\"]([" + taskline.ID_CHARS + r"]+)['\"]")
+# A dashboard section is one fenced ```tasks``` code block.
+_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 
 
 def dashboard_ids(text: str) -> list[str]:
     """Ordered list of task ids referenced by a dashboard's ``🆔`` arrays.
 
-    Reads the ``[...]​.includes(task.id)`` arrays (falling back to
-    ``.indexOf`` if a section only has a sort array). Order follows the file;
-    intra-dashboard duplicates are preserved so :func:`check_dashboard` can flag
-    them.
+    Decision is **per section** (one ```` ```tasks ```` block): prefer that
+    block's ``[...].includes(task.id)`` array, falling back to its ``.indexOf``
+    sort array if it has no filter — so a section carrying only a sort array is
+    still counted. Order follows the file; intra-dashboard duplicates are
+    preserved so :func:`check_dashboard` can flag them.
     """
-    arrays = _INCLUDES_RE.findall(text) or _INDEXOF_RE.findall(text)
     ids: list[str] = []
-    for arr in arrays:
-        ids.extend(_ID_TOKEN_RE.findall(arr))
+    # Fall back to treating the whole text as one block (tests/callers may pass a
+    # bare filter expression with no code fence).
+    for block in _FENCE_RE.findall(text) or [text]:
+        arrays = _INCLUDES_RE.findall(block) or _INDEXOF_RE.findall(block)
+        for arr in arrays:
+            ids.extend(_ID_TOKEN_RE.findall(arr))
     return ids
 
 

@@ -168,6 +168,17 @@ class Query(unittest.TestCase):
         got = tq.query(CORPUS, today=TODAY, project="alpha", exclude_ids=["ffffff"])
         self.assertEqual({t.id for t in got}, {"aaaaaa", "dddddd"})
 
+    def test_week_matches_any_date_field(self):
+        # next week (06-15..06-21): aaaaaa due 06-16, dddddd start 06-15, eeeeee scheduled 06-18.
+        got = tq.query(CORPUS, today=TODAY, week="next")
+        self.assertEqual({t.id for t in got}, {"aaaaaa", "dddddd", "eeeeee"})
+
+    def test_unscheduled(self):
+        # neither scheduled nor due (a start-only task still counts as unscheduled):
+        # cccccc (no dates), dddddd (only 🛫 start), gggggg (cancelled, no dates).
+        got = tq.query(CORPUS, today=TODAY, unscheduled=True, done=False)
+        self.assertEqual({t.id for t in got}, {"cccccc", "dddddd", "gggggg"})
+
     def test_combined(self):
         got = tq.query(CORPUS, today=TODAY, project="alpha", done=False, effort="t0")
         self.assertEqual({t.id for t in got}, {"aaaaaa", "dddddd"})
@@ -234,6 +245,20 @@ class Dashboards(unittest.TestCase):
     def test_indexof_fallback(self):
         only_sort = "```tasks\nsort by function ['xxxxxx','yyyyyy'].indexOf(task.id)\n```"
         self.assertEqual(tq.dashboard_ids(only_sort), ["xxxxxx", "yyyyyy"])
+
+    def test_indexof_fallback_is_per_block(self):
+        # A normal section (includes+indexOf) next to a sort-only section: the
+        # sort-only section's ids must still be picked up (per-block decision).
+        mixed = (
+            "```tasks\n"
+            "filter by function ['aaaaaa'].includes(task.id)\n"
+            "sort by function ['aaaaaa'].indexOf(task.id)\n"
+            "```\n\n"
+            "```tasks\n"
+            "sort by function ['bbbbbb','cccccc'].indexOf(task.id)\n"
+            "```\n"
+        )
+        self.assertEqual(tq.dashboard_ids(mixed), ["aaaaaa", "bbbbbb", "cccccc"])
 
     def test_check_dashboard_labels(self):
         results = tq.check_dashboard(DASHBOARD, CORPUS)
