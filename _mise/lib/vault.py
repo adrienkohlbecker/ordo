@@ -9,6 +9,7 @@ style and trailing newline.
 from __future__ import annotations
 
 import os
+import tempfile
 
 import taskline
 
@@ -21,9 +22,35 @@ def split_ref(ref: str) -> tuple[str, int]:
     if ":" not in ref:
         raise RefError(f"ref must be '<path>:<line>', got: {ref!r}")
     path, _, line = ref.rpartition(":")
+    if not path:
+        # e.g. a stray ":5" token piped via --stdin — would otherwise resolve to
+        # the vault root and raise an opaque IsADirectoryError on open.
+        raise RefError(f"ref must be '<path>:<line>', got: {ref!r}")
     if not line.isdigit():
         raise RefError(f"ref line must be a number, got: {ref!r}")
     return path, int(line)
+
+
+def _atomic_write(path: str, text: str) -> None:
+    """Write ``text`` to ``path`` via a same-directory temp file + ``os.replace``.
+
+    ``os.replace`` is atomic on one filesystem, so a crash mid-write can't leave
+    the note truncated — the reader sees either the old or the new content, never
+    a partial one. The original file's permission bits are preserved.
+    """
+    directory = os.path.dirname(path) or "."
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".vault-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+        os.chmod(tmp, os.stat(path).st_mode & 0o777)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def resolve_within(root: str, path: str) -> str:
@@ -79,7 +106,6 @@ def edit_task_line(root, ref, transform, *, dry_run=False, expect_id=None):
     if edited != original and not dry_run:
         lines[line_no - 1] = edited
         out = newline.join(lines) + (newline if had_trailing else "")
-        with open(abs_path, "w", encoding="utf-8", newline="") as fh:
-            fh.write(out)
+        _atomic_write(abs_path, out)
         written = True
     return original, edited, written

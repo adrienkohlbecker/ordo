@@ -652,6 +652,25 @@ class VaultEditTaskLine(unittest.TestCase):
         with self.assertRaises(vault.RefError):
             vault.edit_task_line(root, f"{path}:1", lambda ln: ln, expect_id="def456")
 
+    def test_empty_path_ref_rejected(self):
+        # A stray ":1" token (e.g. piped from --stdin) must fail cleanly, not
+        # resolve to the vault root and raise IsADirectoryError.
+        root, _ = self._write("- [ ] a\n")
+        with self.assertRaises(vault.RefError):
+            vault.edit_task_line(root, ":1", lambda ln: ln)
+
+    def test_atomic_write_leaves_no_temp_file(self):
+        root, path = self._write("- [ ] a\n")
+        vault.edit_task_line(root, f"{path}:1", lambda ln: taskline.set_status(ln, "x"))
+        self.assertEqual(sorted(os.listdir(root)), [path])
+
+    def test_write_preserves_file_mode(self):
+        root, path = self._write("- [ ] a\n")
+        os.chmod(os.path.join(root, path), 0o640)
+        vault.edit_task_line(root, f"{path}:1", lambda ln: taskline.set_status(ln, "x"))
+        mode = os.stat(os.path.join(root, path)).st_mode & 0o777
+        self.assertEqual(mode, 0o640)
+
 
 class Parse(unittest.TestCase):
     def test_minimal(self):
