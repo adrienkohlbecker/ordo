@@ -470,11 +470,9 @@ class Completion(unittest.TestCase):
         # already done -> completion does not change -> date left untouched
         self.assertEqual(self.comp(done, "done"), done)
 
-    def test_status_inprogress_no_date(self):
-        self.assertEqual(self.comp(DONE, "status:/"), "- [/] Buy milk")
-
-    def test_status_done_char_stamps(self):
-        self.assertEqual(self.comp(DONE, "status:x"), "- [x] Buy milk ✅ 2026-06-14")
+    def test_unknown_action_raises(self):
+        with self.assertRaises(TaskLineError):
+            self.comp(DONE, "status:/")
 
     def test_uses_given_today(self):
         out = apply_completion(DONE, action="done", today="2030-12-31")
@@ -493,13 +491,11 @@ class RecurringGuard(unittest.TestCase):
         with self.assertRaises(RecurringCompletionError):
             self.comp("toggle")
 
-    def test_status_x_refused(self):
-        with self.assertRaises(RecurringCompletionError):
-            self.comp("status:x")
-
     def test_inprogress_allowed(self):
-        # not a completion change -> permitted, no exception
-        self.assertEqual(self.comp("status:/"), "- [/] review the queue 🔁 every week 🛫 2026-06-01")
+        # in-progress is not a completion change -> permitted, no exception.
+        # (Arbitrary status chars go through apply_status, the public route.)
+        out = apply_status(RECUR, target="/", today=TODAY)
+        self.assertEqual(out, "- [/] review the queue 🔁 every week 🛫 2026-06-01")
 
     def test_todo_on_open_recurring_allowed(self):
         # already not-done -> todo is not a completion change

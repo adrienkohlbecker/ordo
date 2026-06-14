@@ -587,9 +587,10 @@ def apply_status(line: str, *, target: str, today: str, guard_recurring: bool = 
 def apply_completion(line: str, *, action: str, today: str) -> str:
     """Set a task's completion status (thin wrapper over :func:`apply_status`).
 
-    ``action`` is ``"done"``, ``"todo"``, ``"toggle"``, or ``"status:<char>"``.
-    Resolves the action to a target status character and delegates the date
-    management and recurring guard to :func:`apply_status`.
+    ``action`` is ``"done"``, ``"todo"``, or ``"toggle"``. Resolves the action to
+    a target status character and delegates the date management and recurring
+    guard to :func:`apply_status`. For an arbitrary status character, call
+    :func:`apply_status` directly (the public route the CLIs use).
     """
     done_now = get_status(line) in DONE_STATUS
     if action == "done":
@@ -598,8 +599,6 @@ def apply_completion(line: str, *, action: str, today: str) -> str:
         target = " "
     elif action == "toggle":
         target = " " if done_now else "x"
-    elif action.startswith("status:"):
-        target = action[len("status:"):]
     else:
         raise TaskLineError(f"unknown action: {action!r}")
     return apply_status(line, target=target, today=today)
