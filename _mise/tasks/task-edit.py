@@ -195,6 +195,14 @@ import vault  # noqa: E402
 import vaulttasks  # noqa: E402
 
 
+class UsageError(ValueError):
+    """A user-facing argument error (e.g. no edit operation given).
+
+    A raised, typed error rather than a ``sys.exit`` from deep in a builder, so
+    the error surface is testable and ``main`` is the single place that exits.
+    """
+
+
 def add_targets(p: argparse.ArgumentParser) -> None:
     p.add_argument("refs", nargs="*", metavar="REF", help="task ref(s) <vault-path>:<line>")
     p.add_argument("--id", dest="ids", action="append", default=[], metavar="ID",
@@ -202,7 +210,7 @@ def add_targets(p: argparse.ArgumentParser) -> None:
     p.add_argument("--stdin", action="store_true",
                    help="read refs/ids from stdin (first tab-column of each line)")
     p.add_argument("--dry-run", action="store_true", help="preview without writing")
-    p.add_argument("--today", metavar="YYYY-MM-DD",
+    p.add_argument("--today", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat,
                    help="override today's date for ✅/❌ stamps (back-dating/testing)")
 
 
@@ -279,7 +287,7 @@ def make_transform(args, today: str):
                args.scheduled, args.due, args.created, args.cancelled, args.task_id,
                args.recurrence, args.on_completion, args.add_depends, args.remove_depends]
         if not any(ops):
-            sys.exit("nothing to do: pass at least one edit operation")
+            raise UsageError("nothing to do: pass at least one edit operation")
         return lambda line: taskline.apply_edits(
             line,
             add_tags=args.add_tag or (), remove_tags=args.remove_tag or (),
@@ -307,9 +315,12 @@ def make_transform(args, today: str):
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
-    today = args.today or datetime.date.today().isoformat()
+    today = (args.today or datetime.date.today()).isoformat()
 
-    transform = make_transform(args, today)
+    try:
+        transform = make_transform(args, today)
+    except UsageError as exc:
+        sys.exit(str(exc))
     stdin_lines = list(sys.stdin) if args.stdin else []
     expect_ids = stdin_expectations(stdin_lines)
     try:

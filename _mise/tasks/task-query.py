@@ -159,7 +159,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--status", choices=("todo", "done", "all"), default="todo",
                    help="task state to load (default: todo). Modes below force 'all'.")
-    p.add_argument("--today", metavar="YYYY-MM-DD", help="override today's date (testing)")
+    p.add_argument("--today", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat,
+                   help="override today's date (testing)")
 
     f = p.add_argument_group("filters")
     f.add_argument("--project", metavar="NAME", help="only #p/<NAME> (prefix optional)")
@@ -217,7 +218,9 @@ def emit(tasks, args) -> None:
         names = [n.strip() for n in args.fields.split(",") if n.strip()]
         unknown = [n for n in names if n not in FIELDS]
         if unknown:
-            sys.exit(f"unknown field(s): {', '.join(unknown)}\nknown: {', '.join(FIELDS)}")
+            raise ValueError(
+                f"unknown field(s): {', '.join(unknown)}\nknown: {', '.join(FIELDS)}"
+            )
         if not args.no_header:
             print("\t".join(names))
         for t in tasks:
@@ -257,10 +260,13 @@ def run_check_dashboard(path: str, today: str) -> int:
 
 def main() -> None:
     args = build_parser().parse_args()
-    today = args.today or datetime.date.today().isoformat()
+    today = (args.today or datetime.date.today()).isoformat()
     try:
         run(args, today)
-    except vaulttasks.ObsidianError as exc:
+    except (vaulttasks.ObsidianError, ValueError) as exc:
+        # ValueError surfaces a bad date/week spec (taskquery.query/sort_tasks) or
+        # an unknown --fields name as a clean message, not a traceback. Note the
+        # crash was data-dependent: query() only raises on a non-empty match set.
         sys.exit(str(exc))
 
 
@@ -311,10 +317,7 @@ def run(args, today: str) -> None:
 
     if args.sort:
         keys = [k.strip() for k in args.sort.split(",") if k.strip()]
-        try:
-            tasks = taskquery.sort_tasks(tasks, keys)
-        except ValueError as e:
-            sys.exit(str(e))
+        tasks = taskquery.sort_tasks(tasks, keys)
 
     emit(tasks, args)
 
