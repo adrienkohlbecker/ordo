@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(_DOT_MISE, "lib"))
 
 import taskline  # noqa: E402
 import taskquery as tq  # noqa: E402
+import vaulttasks  # noqa: E402
 
 TODAY = "2026-06-14"  # a Sunday (ISO week 2026-W24)
 
@@ -289,6 +290,27 @@ class Dashboards(unittest.TestCase):
         dup = CORPUS + [task("- [ ] clone #p/x 🆔 aaaaaa", line_no=9)]
         out = tq.resolve(dup, ["aaaaaa"])
         self.assertIsNone(out["aaaaaa"])
+
+
+class TaskToDict(unittest.TestCase):
+    def test_keys_cover_all_fields(self):
+        d = vaulttasks.task_to_dict(task("- [ ] x 🆔 aaaaaa"))
+        # every canonical field is present, including the computed booleans
+        for name in vaulttasks.TASK_FIELDS:
+            self.assertIn(name, d)
+        self.assertIn("done", d)
+        self.assertIn("recurring", d)
+
+    def test_values_match_dataclass(self):
+        t = task("- [x] Pay #p/beta #t1 🔺 📅 2026-06-10 🆔 bbbbbb ✅ 2026-06-11")
+        d = vaulttasks.task_to_dict(t)
+        self.assertEqual(d["id"], "bbbbbb")
+        self.assertEqual(d["priority"], "highest")
+        self.assertEqual(d["due"], "2026-06-10")
+        self.assertEqual(d["done_date"], "2026-06-11")
+        self.assertTrue(d["done"])
+        self.assertFalse(d["recurring"])
+        self.assertEqual(d["tags"], ["#p/beta", "#t1"])
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ Doing this in Python (not bash + jq) avoids three sharp edges:
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import shutil
@@ -46,13 +47,37 @@ BANNER_MARKERS = ("Loading updated app package", "installer is out of date")
 EXCLUDE_PREFIXES = ("Snippets/", "Archive/")
 NOTASKS_TAG = "#notasks"
 
+# Spawning the Electron binary dominates runtime (~0.5s); a stalled/hung app
+# should fail with a clear error rather than block the CLI forever.
+OBSIDIAN_TIMEOUT = 30
+
+
+class ObsidianError(RuntimeError):
+    """Raised when the Obsidian CLI fails, times out, or is missing.
+
+    A raisable error (rather than ``sys.exit`` from deep in the library) keeps
+    this module composable and testable; the CLIs catch it at the top level.
+    """
+
 
 def obsidian(*args: str) -> str:
     """Run an obsidian CLI subcommand, returning stdout with the banner stripped."""
-    proc = subprocess.run([OBSIDIAN_BIN, *args], capture_output=True, text=True)
+    try:
+        proc = subprocess.run(
+            [OBSIDIAN_BIN, *args], capture_output=True, text=True,
+            timeout=OBSIDIAN_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ObsidianError(
+            f"obsidian {' '.join(args)} timed out after {OBSIDIAN_TIMEOUT}s"
+        ) from exc
+    except FileNotFoundError as exc:
+        raise ObsidianError(f"obsidian binary not found: {OBSIDIAN_BIN}") from exc
     if proc.returncode != 0:
         detail = proc.stderr.strip() or proc.stdout.strip() or "no output"
-        sys.exit(f"obsidian {' '.join(args)} failed (exit {proc.returncode}): {detail}")
+        raise ObsidianError(
+            f"obsidian {' '.join(args)} failed (exit {proc.returncode}): {detail}"
+        )
     return "\n".join(
         line
         for line in proc.stdout.splitlines()
@@ -93,9 +118,13 @@ def load_active(status: str = "todo") -> list[taskline.Task]:
         if not is_active(path, skip):
             continue
         text = row.get("text", "")
-        if not taskline.is_task_line(text):
-            continue
         line_no = row.get("line")
+        if not taskline.is_task_line(text):
+            # Don't silently drop a real active line — a vanished task would
+            # surface only as a confusing MISSING dashboard reference.
+            print(f"warning: skipping unparseable active line {path}:{line_no}: {text!r}",
+                  file=sys.stderr)
+            continue
         out.append(
             taskline.parse(
                 text,
@@ -106,34 +135,20 @@ def load_active(status: str = "todo") -> list[taskline.Task]:
     return out
 
 
+# Canonical serialised field order — the Task dataclass fields plus the two
+# computed booleans. The single source of truth for both task_to_dict (--json)
+# and the tq --fields projection, so adding a Task field never needs a second
+# hand-maintained list.
+TASK_FIELDS = [f.name for f in dataclasses.fields(taskline.Task)] + ["done", "recurring"]
+
+
 def task_to_dict(task: taskline.Task) -> dict:
-    """Serialise a Task to a JSON-friendly dict, using the current field names.
+    """Serialise a Task to a JSON-friendly dict, derived from the dataclass.
 
     One canonical key per field (the raw line is ``raw``, not ``text``); plus the
     computed ``done``/``recurring`` booleans.
     """
-    return {
-        "file": task.file,
-        "line": task.line,
-        "status": task.status,
-        "description": task.description,
-        "raw": task.raw,
-        "tags": task.tags,
-        "project": task.project,
-        "effort": task.effort,
-        "priority": task.priority,
-        "priority_rank": task.priority_rank,
-        "start": task.start,
-        "scheduled": task.scheduled,
-        "due": task.due,
-        "created": task.created,
-        "cancelled": task.cancelled,
-        "done_date": task.done_date,
-        "recurrence": task.recurrence,
-        "id": task.id,
-        "on_completion": task.on_completion,
-        "depends": task.depends,
-        "done": task.done,
-        "recurring": task.recurring,
-        "block_ref": task.block_ref,
-    }
+    d = dataclasses.asdict(task)
+    d["done"] = task.done
+    d["recurring"] = task.recurring
+    return d
