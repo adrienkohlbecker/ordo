@@ -4,23 +4,23 @@
 # >>> generated usage spec — run `mise run gen-usage` after editing argparse >>>
 #USAGE cmd set {
 #USAGE   help "change task metadata"
-#USAGE   arg "[refs]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
+#USAGE   arg "[REF]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
 #USAGE   flag "--id" {
 #USAGE     help "target a task by 🆔 (repeatable)"
 #USAGE     var #true
-#USAGE     arg "<id>"
+#USAGE     arg "<ID>"
 #USAGE   }
 #USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
 #USAGE   flag "--dry-run" help="preview without writing" default=#false
 #USAGE   flag "--add-tag" {
 #USAGE     help "add a tag (repeatable)"
 #USAGE     var #true
-#USAGE     arg "<add-tag>"
+#USAGE     arg "<TAG>"
 #USAGE   }
 #USAGE   flag "--remove-tag" {
 #USAGE     help "remove a tag (repeatable)"
 #USAGE     var #true
-#USAGE     arg "<remove-tag>"
+#USAGE     arg "<TAG>"
 #USAGE   }
 #USAGE   flag "--priority" {
 #USAGE     help "set or clear priority"
@@ -30,31 +30,31 @@
 #USAGE   }
 #USAGE   flag "--start" {
 #USAGE     help "🛫 start date"
-#USAGE     arg "<start>"
+#USAGE     arg "<DATE|none>"
 #USAGE   }
 #USAGE   flag "--scheduled" {
 #USAGE     help "⏳ scheduled date"
-#USAGE     arg "<scheduled>"
+#USAGE     arg "<DATE|none>"
 #USAGE   }
 #USAGE   flag "--due" {
 #USAGE     help "📅 due date"
-#USAGE     arg "<due>"
+#USAGE     arg "<DATE|none>"
 #USAGE   }
 #USAGE   flag "--created" {
 #USAGE     help "➕ created date"
-#USAGE     arg "<created>"
+#USAGE     arg "<DATE|none>"
 #USAGE   }
 #USAGE   flag "--cancelled" {
 #USAGE     help "❌ cancelled date"
-#USAGE     arg "<cancelled>"
+#USAGE     arg "<DATE|none>"
 #USAGE   }
 #USAGE   flag "--set-id" {
 #USAGE     help "set/clear the 🆔 task id"
-#USAGE     arg "<set-id>"
+#USAGE     arg "<ID|none>"
 #USAGE   }
 #USAGE   flag "--recurrence" {
 #USAGE     help "🔁 recurrence rule"
-#USAGE     arg "<recurrence>"
+#USAGE     arg "<RULE|none>"
 #USAGE   }
 #USAGE   flag "--on-completion" {
 #USAGE     help "🏁 on-completion action"
@@ -65,21 +65,21 @@
 #USAGE   flag "--add-depends" {
 #USAGE     help "⛔ add dependency id (repeatable)"
 #USAGE     var #true
-#USAGE     arg "<add-depends>"
+#USAGE     arg "<ID>"
 #USAGE   }
 #USAGE   flag "--remove-depends" {
 #USAGE     help "⛔ remove dependency id (repeatable)"
 #USAGE     var #true
-#USAGE     arg "<remove-depends>"
+#USAGE     arg "<ID>"
 #USAGE   }
 #USAGE }
 #USAGE cmd complete {
 #USAGE   help "mark done, stamp ✅"
-#USAGE   arg "[refs]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
+#USAGE   arg "[REF]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
 #USAGE   flag "--id" {
 #USAGE     help "target a task by 🆔 (repeatable)"
 #USAGE     var #true
-#USAGE     arg "<id>"
+#USAGE     arg "<ID>"
 #USAGE   }
 #USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
 #USAGE   flag "--dry-run" help="preview without writing" default=#false
@@ -88,11 +88,11 @@
 #USAGE }
 #USAGE cmd cancel {
 #USAGE   help "mark cancelled [-], stamp ❌"
-#USAGE   arg "[refs]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
+#USAGE   arg "[REF]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
 #USAGE   flag "--id" {
 #USAGE     help "target a task by 🆔 (repeatable)"
 #USAGE     var #true
-#USAGE     arg "<id>"
+#USAGE     arg "<ID>"
 #USAGE   }
 #USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
 #USAGE   flag "--dry-run" help="preview without writing" default=#false
@@ -100,11 +100,11 @@
 #USAGE }
 #USAGE cmd supersede {
 #USAGE   help "mark duplicate [>], stamp ❌"
-#USAGE   arg "[refs]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
+#USAGE   arg "[REF]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
 #USAGE   flag "--id" {
 #USAGE     help "target a task by 🆔 (repeatable)"
 #USAGE     var #true
-#USAGE     arg "<id>"
+#USAGE     arg "<ID>"
 #USAGE   }
 #USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
 #USAGE   flag "--dry-run" help="preview without writing" default=#false
@@ -112,18 +112,18 @@
 #USAGE }
 #USAGE cmd status {
 #USAGE   help "set an arbitrary status character"
-#USAGE   arg "[refs]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
+#USAGE   arg "[REF]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
 #USAGE   flag "--id" {
 #USAGE     help "target a task by 🆔 (repeatable)"
 #USAGE     var #true
-#USAGE     arg "<id>"
+#USAGE     arg "<ID>"
 #USAGE   }
 #USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
 #USAGE   flag "--dry-run" help="preview without writing" default=#false
 #USAGE   flag "--to" {
 #USAGE     help "status char, e.g. / for in-progress"
 #USAGE     required #true
-#USAGE     arg "<to>"
+#USAGE     arg "<CHAR>"
 #USAGE   }
 #USAGE }
 # <<< end generated usage spec <<<

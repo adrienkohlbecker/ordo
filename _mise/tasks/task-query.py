@@ -11,75 +11,75 @@
 #USAGE }
 #USAGE flag "--today" {
 #USAGE   help "override today's date (testing)"
-#USAGE   arg "<today>"
+#USAGE   arg "<YYYY-MM-DD>"
 #USAGE }
 #USAGE flag "--project" {
 #USAGE   help "only #p/<NAME> (prefix optional)"
-#USAGE   arg "<project>"
+#USAGE   arg "<NAME>"
 #USAGE }
 #USAGE flag "--tag" {
 #USAGE   help "require this tag (repeatable; # optional)"
 #USAGE   var #true
-#USAGE   arg "<tag>"
+#USAGE   arg "<TAG>"
 #USAGE }
 #USAGE flag "--priority" {
 #USAGE   help "priority is one of these (repeatable: highest..lowest)"
 #USAGE   var #true
-#USAGE   arg "<priority>"
+#USAGE   arg "<NAME>"
 #USAGE }
 #USAGE flag "--min-priority" {
 #USAGE   help "priority at least this urgent"
-#USAGE   arg "<min-priority>"
+#USAGE   arg "<NAME>"
 #USAGE }
 #USAGE flag "--effort" {
 #USAGE   help "effort tag, e.g. t2 (# optional)"
-#USAGE   arg "<effort>"
+#USAGE   arg "<NAME>"
 #USAGE }
 #USAGE flag "--recurring" help="only recurring (--no-recurring for non-recurring)" negate="--no-recurring"
 #USAGE flag "--blocked" help="only #blocked / dependency-blocked (--no-blocked to exclude)" negate="--no-blocked"
 #USAGE flag "--has-id" help="only tasks with (--no-has-id: without) a 🆔" negate="--no-has-id"
 #USAGE flag "--scheduled" {
 #USAGE   help "⏳ date: none|any|overdue|today|WEEK|DATE|lo:hi"
-#USAGE   arg "<scheduled>"
+#USAGE   arg "<SPEC>"
 #USAGE }
 #USAGE flag "--due" {
 #USAGE   help "📅 date spec (see --scheduled)"
-#USAGE   arg "<due>"
+#USAGE   arg "<SPEC>"
 #USAGE }
 #USAGE flag "--start" {
 #USAGE   help "🛫 date spec (see --scheduled)"
-#USAGE   arg "<start>"
+#USAGE   arg "<SPEC>"
 #USAGE }
 #USAGE flag "--week" {
 #USAGE   help "scheduled/due/start falls in WEEK (current|next|YYYY-Www)"
-#USAGE   arg "<week>"
+#USAGE   arg "<SPEC>"
 #USAGE }
 #USAGE flag "--unscheduled" help="no scheduled AND no due date (not on any plan)" default=#false
 #USAGE flag "--grep" {
 #USAGE   help "case-insensitive substring of the raw line"
-#USAGE   arg "<grep>"
+#USAGE   arg "<TEXT>"
 #USAGE }
 #USAGE flag "--exclude-id" {
 #USAGE   help "drop tasks with this id (repeatable)"
 #USAGE   var #true
-#USAGE   arg "<exclude-id>"
+#USAGE   arg "<ID>"
 #USAGE }
 #USAGE flag "--resolve" {
 #USAGE   help "look up comma-separated ids -> file:line"
-#USAGE   arg "<resolve>"
+#USAGE   arg "<IDS>"
 #USAGE }
 #USAGE flag "--duplicate-ids" help="ids carried by more than one task" default=#false
 #USAGE flag "--check-dashboard" {
 #USAGE   help "verify a dashboard's 🆔 references (OK/MISSING/DONE/CANCELLED/DUPLICATE)"
-#USAGE   arg "<check-dashboard>"
+#USAGE   arg "<FILE>"
 #USAGE }
 #USAGE flag "--sort" {
 #USAGE   help "comma-separated sort keys, '-' prefix = desc (priority,due,scheduled,start,project,effort,line,...)"
-#USAGE   arg "<sort>"
+#USAGE   arg "<KEYS>"
 #USAGE }
 #USAGE flag "--fields" {
 #USAGE   help "TSV of these fields (with header row)"
-#USAGE   arg "<fields>"
+#USAGE   arg "<A,B,C>"
 #USAGE }
 #USAGE flag "--json" help="compact ndjson, one record per line" default=#false
 #USAGE flag "--count" help="print the count only" default=#false
