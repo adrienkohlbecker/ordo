@@ -184,10 +184,10 @@ import datetime
 import os
 import sys
 
-_HERE = os.path.dirname(os.path.abspath(__file__))  # <root>/_mise/tasks
-PROJECT_ROOT = os.environ.get("MISE_PROJECT_ROOT") or os.path.dirname(os.path.dirname(_HERE))
-sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "lib"))  # <root>/_mise/lib
+sys.path.insert(0, os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # <root>/_mise/lib
 
+from _bootstrap import PROJECT_ROOT  # noqa: E402
 import taskedit  # noqa: E402
 import taskline  # noqa: E402
 import taskquery  # noqa: E402
