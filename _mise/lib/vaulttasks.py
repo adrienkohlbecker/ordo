@@ -14,6 +14,12 @@ i.e. every task except those in Snippets/ or Archive/, or in a note whose
 frontmatter `tags` include #notasks. The #notasks set is resolved live via
 `obsidian tag name=#notasks verbose`, so it stays correct as notes change.
 
+`is_active` matches those folders by **top-level prefix** (`Snippets/`,
+`Archive/`), which is intentionally stricter than the plugin's substring
+`does not include` — we only ever want to exclude the two folders at the vault
+root, not an incidental nested `Projects/Snippets/…`. The dashboards rely on
+this prefix semantics; keep it a prefix match.
+
 Doing this in Python (not bash + jq) avoids three sharp edges:
   - the Obsidian CLI prints a two-line startup banner to *stdout*, which
     corrupts any naive `... | jq` pipe;
@@ -43,7 +49,8 @@ OBSIDIAN_BIN = (
 # Startup noise the CLI writes to stdout when the installer is out of date.
 BANNER_MARKERS = ("Loading updated app package", "installer is out of date")
 
-# Canonical active-task exclusions (see module docstring).
+# Canonical active-task exclusions, matched by top-level prefix (intentional —
+# see module docstring; only the vault-root Snippets/ and Archive/ folders).
 EXCLUDE_PREFIXES = ("Snippets/", "Archive/")
 NOTASKS_TAG = "#notasks"
 

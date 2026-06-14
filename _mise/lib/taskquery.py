@@ -91,15 +91,15 @@ def resolve_range(spec: str, today: str) -> tuple[str | None, str | None]:
 def match_date(value: str | None, spec: str, today: str) -> bool:
     """Test a task's date field (``value``, possibly ``None``) against ``spec``.
 
-    Special specs: ``none``/``unset`` (field absent), ``any``/``set`` (present),
-    ``overdue`` (before today), ``today``. Anything else is treated as a range
-    via :func:`resolve_range` (week label, single date, or ``lo:hi``).
+    Special specs: ``none`` (field absent), ``any`` (present), ``overdue``
+    (before today), ``today``. Anything else is treated as a range via
+    :func:`resolve_range` (week label, single date, or ``lo:hi``).
     """
-    if spec in ("none", "unset"):
+    if spec == "none":
         return value is None
     if value is None:
         return False
-    if spec in ("any", "set"):
+    if spec == "any":
         return True
     if spec == "overdue":
         return value < today
@@ -259,8 +259,11 @@ def sort_tasks(tasks, keys):
 _INCLUDES_RE = re.compile(r"\[([^\]]*)\]\s*\.\s*includes\s*\(\s*task\.id\s*\)")
 _INDEXOF_RE = re.compile(r"\[([^\]]*)\]\s*\.\s*indexOf\s*\(\s*task\.id\s*\)")
 _ID_TOKEN_RE = re.compile(r"['\"]([" + taskline.ID_CHARS + r"]+)['\"]")
-# A dashboard section is one fenced ```tasks``` code block.
-_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
+# A dashboard section is one fenced ```tasks``` code block. Anchor on the
+# `tasks` info-string so an unrelated fenced block (a ```python snippet, a quoted
+# doc example) that happens to contain `.includes(task.id)` isn't harvested as a
+# real reference.
+_FENCE_RE = re.compile(r"```tasks\b.*?```", re.DOTALL)
 
 
 def dashboard_ids(text: str) -> list[str]:

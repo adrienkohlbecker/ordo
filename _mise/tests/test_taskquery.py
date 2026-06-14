@@ -261,6 +261,19 @@ class Dashboards(unittest.TestCase):
         )
         self.assertEqual(tq.dashboard_ids(mixed), ["aaaaaa", "bbbbbb", "cccccc"])
 
+    def test_non_tasks_fence_is_ignored(self):
+        # A ```python (or any non-tasks) block that mentions .includes(task.id)
+        # must not be harvested as a real dashboard reference.
+        decoy = (
+            "```python\n"
+            "filter by function ['decoy1'].includes(task.id)\n"
+            "```\n\n"
+            "```tasks\n"
+            "filter by function ['aaaaaa'].includes(task.id)\n"
+            "```\n"
+        )
+        self.assertEqual(tq.dashboard_ids(decoy), ["aaaaaa"])
+
     def test_check_dashboard_labels(self):
         results = tq.check_dashboard(DASHBOARD, CORPUS)
         by_id = {}
