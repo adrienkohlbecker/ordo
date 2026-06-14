@@ -12,6 +12,10 @@
 #USAGE   }
 #USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
 #USAGE   flag "--dry-run" help="preview without writing" default=#false
+#USAGE   flag "--today" {
+#USAGE     help "override today's date for ✅/❌ stamps (back-dating/testing)"
+#USAGE     arg "<YYYY-MM-DD>"
+#USAGE   }
 #USAGE   flag "--add-tag" {
 #USAGE     help "add a tag (repeatable)"
 #USAGE     var #true
@@ -83,6 +87,10 @@
 #USAGE   }
 #USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
 #USAGE   flag "--dry-run" help="preview without writing" default=#false
+#USAGE   flag "--today" {
+#USAGE     help "override today's date for ✅/❌ stamps (back-dating/testing)"
+#USAGE     arg "<YYYY-MM-DD>"
+#USAGE   }
 #USAGE   flag "--toggle" help="toggle done/undone" default=#false
 #USAGE   flag "--undo" help="reopen to [ ], remove ✅" default=#false
 #USAGE }
@@ -96,6 +104,10 @@
 #USAGE   }
 #USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
 #USAGE   flag "--dry-run" help="preview without writing" default=#false
+#USAGE   flag "--today" {
+#USAGE     help "override today's date for ✅/❌ stamps (back-dating/testing)"
+#USAGE     arg "<YYYY-MM-DD>"
+#USAGE   }
 #USAGE   flag "--undo" help="reopen to [ ], remove ❌" default=#false
 #USAGE }
 #USAGE cmd supersede {
@@ -108,6 +120,10 @@
 #USAGE   }
 #USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
 #USAGE   flag "--dry-run" help="preview without writing" default=#false
+#USAGE   flag "--today" {
+#USAGE     help "override today's date for ✅/❌ stamps (back-dating/testing)"
+#USAGE     arg "<YYYY-MM-DD>"
+#USAGE   }
 #USAGE   flag "--undo" help="reopen to [ ], remove ❌" default=#false
 #USAGE }
 #USAGE cmd status {
@@ -120,6 +136,10 @@
 #USAGE   }
 #USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
 #USAGE   flag "--dry-run" help="preview without writing" default=#false
+#USAGE   flag "--today" {
+#USAGE     help "override today's date for ✅/❌ stamps (back-dating/testing)"
+#USAGE     arg "<YYYY-MM-DD>"
+#USAGE   }
 #USAGE   flag "--to" {
 #USAGE     help "status char, e.g. / for in-progress"
 #USAGE     required #true
@@ -170,7 +190,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "lib"))  # <root>/_mise/
 
 import taskedit  # noqa: E402
 import taskline  # noqa: E402
+import taskquery  # noqa: E402
 import vault  # noqa: E402
+import vaulttasks  # noqa: E402
 
 
 def add_targets(p: argparse.ArgumentParser) -> None:
@@ -180,6 +202,8 @@ def add_targets(p: argparse.ArgumentParser) -> None:
     p.add_argument("--stdin", action="store_true",
                    help="read refs/ids from stdin (first tab-column of each line)")
     p.add_argument("--dry-run", action="store_true", help="preview without writing")
+    p.add_argument("--today", metavar="YYYY-MM-DD",
+                   help="override today's date for ✅/❌ stamps (back-dating/testing)")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -225,15 +249,28 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _load_index() -> dict:
     """Build the live id -> [tasks] index (only called when ids need resolving)."""
-    import taskquery
-    import vaulttasks
     return taskquery.index_by_id(vaulttasks.load_active("all"))
 
 
-def collect_targets(args) -> list[str]:
-    """Resolve positional refs, --id, and --stdin into a deduped list of refs."""
-    stdin_lines = sys.stdin if args.stdin else ()
-    return taskedit.collect_targets(args.refs, args.ids, stdin_lines, _load_index)
+def stdin_expectations(stdin_lines) -> dict[str, str]:
+    """Map ``file:line`` ref -> expected 🆔, for piped ``tq`` lines that carry one.
+
+    Lets :func:`vault.edit_task_line` detect a drifted line number (the ref's
+    line no longer holds the task it was resolved from). Only id-bearing lines
+    are checked, so the comparison is on the stable id, never raw whitespace.
+    """
+    expect: dict[str, str] = {}
+    for raw in stdin_lines:
+        ref, tab, rest = raw.partition("\t")
+        if not tab:
+            continue
+        try:
+            task_id = taskline.parse(rest.rstrip("\n")).id
+        except taskline.TaskLineError:
+            continue
+        if task_id:
+            expect[ref.strip()] = task_id
+    return expect
 
 
 def make_transform(args, today: str):
@@ -254,15 +291,8 @@ def make_transform(args, today: str):
         )
 
     if args.cmd == "complete":
-        def transform(line):
-            if args.undo:
-                target = " "
-            elif args.toggle:
-                target = " " if taskline.get_status(line) in taskline.DONE_STATUS else "x"
-            else:
-                target = "x"
-            return taskline.apply_status(line, target=target, today=today)
-        return transform
+        action = "todo" if args.undo else "toggle" if args.toggle else "done"
+        return lambda line: taskline.apply_completion(line, action=action, today=today)
 
     if args.cmd in ("cancel", "supersede"):
         target = " " if args.undo else {"cancel": "-", "supersede": ">"}[args.cmd]
@@ -277,12 +307,14 @@ def make_transform(args, today: str):
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
-    today = datetime.date.today().isoformat()
+    today = args.today or datetime.date.today().isoformat()
 
     transform = make_transform(args, today)
+    stdin_lines = list(sys.stdin) if args.stdin else []
+    expect_ids = stdin_expectations(stdin_lines)
     try:
-        refs = collect_targets(args)
-    except taskedit.TargetError as exc:
+        refs = taskedit.collect_targets(args.refs, args.ids, stdin_lines, _load_index)
+    except (taskedit.TargetError, vaulttasks.ObsidianError) as exc:
         sys.exit(str(exc))
     multi = len(refs) > 1
 
@@ -290,7 +322,8 @@ def main() -> None:
     for ref in refs:
         try:
             original, edited, _ = vault.edit_task_line(
-                PROJECT_ROOT, ref, transform, dry_run=args.dry_run
+                PROJECT_ROOT, ref, transform, dry_run=args.dry_run,
+                expect_id=expect_ids.get(ref),
             )
         except FileNotFoundError:
             print(f"! {ref}\tfile not found under {PROJECT_ROOT}", file=sys.stderr)
