@@ -617,6 +617,31 @@ class VaultEditTaskLine(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             vault.edit_task_line("/nonexistent", "x.md:1", lambda ln: ln)
 
+    def test_path_traversal_rejected(self):
+        root, _ = self._write("- [ ] a\n")
+        with self.assertRaises(vault.RefError):
+            vault.edit_task_line(root, "../../../etc/hosts:1", lambda ln: ln)
+
+    def test_absolute_path_rejected(self):
+        root, _ = self._write("- [ ] a\n")
+        with self.assertRaises(vault.RefError):
+            vault.edit_task_line(root, "/etc/hosts:1", lambda ln: ln)
+
+    def test_expect_id_match_allows_edit(self):
+        root, path = self._write("- [ ] keep\n- [ ] target 🆔 abc123\n")
+        _, edited, written = vault.edit_task_line(
+            root, f"{path}:2", lambda ln: taskline.apply_edits(ln, priority="high"),
+            expect_id="abc123",
+        )
+        self.assertTrue(written)
+        self.assertIn("⏫", edited)
+
+    def test_expect_id_mismatch_rejected(self):
+        # the line at this number no longer holds the id we resolved from
+        root, path = self._write("- [ ] moved 🆔 abc123\n- [ ] other 🆔 def456\n")
+        with self.assertRaises(vault.RefError):
+            vault.edit_task_line(root, f"{path}:1", lambda ln: ln, expect_id="def456")
+
 
 class Parse(unittest.TestCase):
     def test_minimal(self):

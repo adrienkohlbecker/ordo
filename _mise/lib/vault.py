@@ -26,15 +26,33 @@ def split_ref(ref: str) -> tuple[str, int]:
     return path, int(line)
 
 
-def edit_task_line(root, ref, transform, *, dry_run=False):
+def resolve_within(root: str, path: str) -> str:
+    """Resolve ``path`` under ``root``, refusing anything that escapes the tree.
+
+    Guards against ``../`` traversal and absolute paths so a ref or dashboard
+    path (which can arrive via ``--stdin`` from an untrusted pipe) can only touch
+    files inside the vault. Returns the resolved absolute path.
+    """
+    root_real = os.path.realpath(root)
+    full = os.path.realpath(os.path.join(root_real, path))
+    if full != root_real and os.path.commonpath([full, root_real]) != root_real:
+        raise RefError(f"path escapes the vault root: {path!r}")
+    return full
+
+
+def edit_task_line(root, ref, transform, *, dry_run=False, expect_id=None):
     """Apply ``transform(line) -> line`` to the task at ``ref`` under ``root``.
 
     Returns ``(original, edited, written)``. Raises :class:`RefError` for a bad
     ref/range, ``FileNotFoundError`` if the file is missing, and
     :class:`taskline.TaskLineError` (from the transform) for invalid edits.
+
+    When ``expect_id`` is given (the stable ``🆔`` the caller resolved this ref
+    from), the target line must still carry that id or :class:`RefError` is
+    raised — a guard against editing a neighbour when a line number has drifted.
     """
     path, line_no = split_ref(ref)
-    abs_path = os.path.join(root, path)
+    abs_path = resolve_within(root, path)
     with open(abs_path, encoding="utf-8") as fh:
         content = fh.read()
 
@@ -47,6 +65,14 @@ def edit_task_line(root, ref, transform, *, dry_run=False):
     original = lines[line_no - 1]
     if not taskline.is_task_line(original):
         raise RefError(f"{path}:{line_no} is not a task line:\n  {original}")
+
+    if expect_id is not None:
+        found = taskline.parse(original).id
+        if found != expect_id:
+            raise RefError(
+                f"{path}:{line_no} drifted: expected 🆔 {expect_id}, found "
+                f"{found or 'none'} — re-resolve the ref (line numbers move)"
+            )
 
     edited = transform(original)
     written = False
