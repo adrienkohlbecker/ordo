@@ -84,6 +84,11 @@ class CollectTargets(unittest.TestCase):
         out = taskedit.collect_targets([], ["aaaaaa"], (), lambda: INDEX)
         self.assertEqual(out, ["Daily/x.md:3"])
 
+    def test_explicit_id_returns_expectation(self):
+        refs, expect = taskedit.collect_targets_with_expectations([], ["aaaaaa"], (), lambda: INDEX)
+        self.assertEqual(refs, ["Daily/x.md:3"])
+        self.assertEqual(expect, {"Daily/x.md:3": "aaaaaa"})
+
     def test_stdin_default_tq_output(self):
         lines = [
             "Daily/2026-06-14 Sun.md:36\t- [ ] slides",

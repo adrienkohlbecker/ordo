@@ -57,6 +57,7 @@ NOTASKS_TAG = "#notasks"
 # Spawning the Electron binary dominates runtime (~0.5s); a stalled/hung app
 # should fail with a clear error rather than block the CLI forever.
 OBSIDIAN_TIMEOUT = 30
+TASKS_PLUGIN_CONFIG = os.path.join(".obsidian", "plugins", "obsidian-tasks-plugin", "data.json")
 
 
 class ObsidianError(RuntimeError):
@@ -92,6 +93,36 @@ def obsidian(*args: str) -> str:
     )
 
 
+def _project_root() -> str:
+    return os.environ.get("MISE_PROJECT_ROOT") or os.getcwd()
+
+
+def load_status_types(root: str | None = None) -> dict[str, str]:
+    """Return checkbox symbol -> Tasks status type from the plugin config."""
+    path = os.path.join(root or _project_root(), TASKS_PLUGIN_CONFIG)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return {}
+    settings = data.get("statusSettings", {})
+    statuses = [
+        *settings.get("coreStatuses", []),
+        *settings.get("customStatuses", []),
+    ]
+    out: dict[str, str] = {}
+    for status in statuses:
+        symbol = status.get("symbol")
+        typ = status.get("type")
+        if isinstance(symbol, str) and len(symbol) == 1 and isinstance(typ, str):
+            out[symbol] = typ
+    return out
+
+
+def configure_taskline_statuses(root: str | None = None) -> None:
+    taskline.configure_status_types(load_status_types(root))
+
+
 def notasks_files() -> set[str]:
     """Vault-relative paths of notes whose frontmatter tags include #notasks."""
     # Output: first line is "#notasks\t<count>", remaining lines are file paths.
@@ -115,8 +146,13 @@ def load_active(status: str = "todo") -> list[taskline.Task]:
     args = ["tasks", "format=json"]
     if status in ("todo", "done"):
         args.append(status)
+    configure_taskline_statuses()
     raw = obsidian(*args)
-    rows = json.loads(raw) if raw.strip() else []
+    try:
+        rows = json.loads(raw) if raw.strip() else []
+    except json.JSONDecodeError as exc:
+        preview = raw[:200].replace("\n", "\\n")
+        raise ObsidianError(f"obsidian tasks returned malformed JSON: {preview!r}") from exc
     skip = notasks_files()
 
     out: list[taskline.Task] = []

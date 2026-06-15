@@ -47,14 +47,11 @@ def resolve_id(task_id: str, index: dict) -> str:
     return f"{t.file}:{t.line}"
 
 
-def collect_targets(positional, explicit_ids, stdin_lines, load_index) -> list[str]:
-    """Resolve all target sources to a deduped, order-preserving list of refs.
+def collect_targets_with_expectations(positional, explicit_ids, stdin_lines, load_index):
+    """Resolve targets to ``(refs, expected_ids)``.
 
-    ``positional`` and ``explicit_ids`` are the CLI's ``REF``/``--id`` values;
-    ``stdin_lines`` is an iterable of raw lines (empty if ``--stdin`` was not
-    given); ``load_index`` is a zero-arg callable returning the id index, invoked
-    *only* when there is at least one id to resolve (so ref-only runs do no I/O).
-    Raises :class:`TargetError` if nothing resolves.
+    ``expected_ids`` maps refs resolved from ids to the stable id used for that
+    resolution, so the final file edit can detect line drift.
     """
     tokens = list(positional)
     for raw in stdin_lines:
@@ -63,6 +60,7 @@ def collect_targets(positional, explicit_ids, stdin_lines, load_index) -> list[s
             tokens.append(tok)
 
     refs, ids = [], list(explicit_ids)
+    expected: dict[str, str] = {}
     for tok in tokens:
         if is_ref(tok):
             refs.append(tok)
@@ -76,8 +74,23 @@ def collect_targets(positional, explicit_ids, stdin_lines, load_index) -> list[s
     if ids:
         index = load_index()
         for i in ids:
-            refs.append(resolve_id(i, index))
+            ref = resolve_id(i, index)
+            refs.append(ref)
+            expected.setdefault(ref, i)
 
     if not refs:
         raise TargetError("no targets: pass a ref, --id, or --stdin")
-    return list(dict.fromkeys(refs))
+    return list(dict.fromkeys(refs)), expected
+
+
+def collect_targets(positional, explicit_ids, stdin_lines, load_index) -> list[str]:
+    """Resolve all target sources to a deduped, order-preserving list of refs.
+
+    ``positional`` and ``explicit_ids`` are the CLI's ``REF``/``--id`` values;
+    ``stdin_lines`` is an iterable of raw lines (empty if ``--stdin`` was not
+    given); ``load_index`` is a zero-arg callable returning the id index, invoked
+    *only* when there is at least one id to resolve (so ref-only runs do no I/O).
+    Raises :class:`TargetError` if nothing resolves.
+    """
+    refs, _ = collect_targets_with_expectations(positional, explicit_ids, stdin_lines, load_index)
+    return refs

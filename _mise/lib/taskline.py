@@ -23,8 +23,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-TASK_LINE_RE = re.compile(r"^\s*[-*+] \[.\] ")
+_QUOTE_PREFIX = r"(?:[ \t]*> ?)*[ \t]*"
+_LIST_MARKER = r"(?:[-*+]|\d+[.)])"
+TASK_LINE_RE = re.compile(r"^" + _QUOTE_PREFIX + _LIST_MARKER + r" \[.\] ")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_OPT_VS = "\ufe0f?"
 
 # Priority levels, ordered most → least urgent. This single declaration is the
 # source of truth; the name→emoji map, emoji→name reverse, and sortable rank are
@@ -38,7 +41,7 @@ _PRIORITY_LEVELS = (
 )
 PRIORITY = dict(_PRIORITY_LEVELS)
 PRIORITY_EMOJI = "".join(PRIORITY.values())
-PRIORITY_RE = re.compile(r"\s*[" + PRIORITY_EMOJI + r"]")
+PRIORITY_RE = re.compile(r"\s*[" + PRIORITY_EMOJI + r"]" + _OPT_VS)
 # Reverse map (emoji -> name) and a sortable rank (higher = more urgent; 0 = unset).
 PRIORITY_BY_EMOJI = {emoji: name for name, emoji in _PRIORITY_LEVELS}
 PRIORITY_RANK = {name: rank for rank, (name, _) in enumerate(reversed(_PRIORITY_LEVELS), 1)}
@@ -105,12 +108,12 @@ _RECURRENCE_PAT = (
 # accepted so a tag written between signifiers (e.g. ``🛫 2026-02-19 #p/x ⏫``)
 # doesn't break the run and silently drop the surrounding dates.
 _META_TOKEN_RES = (
-    re.compile(r"[" + PRIORITY_EMOJI + r"]"),
-    re.compile(r"[🛫⏳⌛📅➕✅❌]\s+" + _DATE_PAT),
-    re.compile(re.escape(ID_EMOJI) + r"\s+" + _ID_PAT),
-    re.compile(re.escape(DEPENDS_EMOJI) + r"\s+" + _DEPENDS_PAT),
-    re.compile(re.escape(ON_COMPLETION_EMOJI) + r"\s+\S+"),
-    re.compile(re.escape(RECURRENCE_EMOJI) + r"\s+" + _RECURRENCE_PAT),
+    re.compile(r"[" + PRIORITY_EMOJI + r"]" + _OPT_VS),
+    re.compile(r"[🛫⏳⌛📅➕✅❌]" + _OPT_VS + r"\s+" + _DATE_PAT),
+    re.compile(re.escape(ID_EMOJI) + _OPT_VS + r"\s+" + _ID_PAT),
+    re.compile(re.escape(DEPENDS_EMOJI) + _OPT_VS + r"\s+" + _DEPENDS_PAT),
+    re.compile(re.escape(ON_COMPLETION_EMOJI) + _OPT_VS + r"\s+\S+"),
+    re.compile(re.escape(RECURRENCE_EMOJI) + _OPT_VS + r"\s+" + _RECURRENCE_PAT),
     re.compile(r"#[" + _TAG_CHARS + r"]+"),
 )
 
@@ -170,8 +173,43 @@ def _normalize_spacing(body: str) -> str:
     return (prefix + joined).rstrip()
 
 # The checkbox of a task line: ``- [`` <char> ``] ``.
-STATUS_RE = re.compile(r"^(\s*[-*+] \[)(.)(\] )")
-DONE_STATUS = {"x", "X"}
+STATUS_RE = re.compile(r"^(" + _QUOTE_PREFIX + _LIST_MARKER + r" \[)(.)(\] )")
+DEFAULT_STATUS_TYPES = {
+    " ": "TODO",
+    "/": "IN_PROGRESS",
+    "!": "TODO",
+    "x": "DONE",
+    "X": "DONE",
+    "-": "CANCELLED",
+    ">": "CANCELLED",
+    "*": "NON_TASK",
+    "<": "NON_TASK",
+}
+_STATUS_TYPES = dict(DEFAULT_STATUS_TYPES)
+
+
+def configure_status_types(mapping: dict[str, str] | None = None) -> None:
+    """Configure checkbox status semantics from the Tasks plugin settings."""
+    global _STATUS_TYPES
+    _STATUS_TYPES = dict(DEFAULT_STATUS_TYPES)
+    if mapping:
+        _STATUS_TYPES.update(mapping)
+        # Preserve the plugin's common uppercase done variant when only `x` is
+        # configured, matching the historical parser behavior.
+        if "x" in _STATUS_TYPES and "X" not in mapping:
+            _STATUS_TYPES["X"] = _STATUS_TYPES["x"]
+
+
+def status_type(char: str) -> str:
+    return _STATUS_TYPES.get(char, "TODO")
+
+
+def is_done_status(char: str) -> bool:
+    return status_type(char) == "DONE"
+
+
+def is_open_status(char: str) -> bool:
+    return status_type(char) not in {"DONE", "CANCELLED", "NON_TASK"}
 
 # A ``#tag`` token (project ``#p/x``, effort ``#t2``, ``#blocked``, …). Tags
 # live with the description; emoji signifiers never match this pattern.
@@ -242,8 +280,25 @@ def remove_tag(body: str, tag: str) -> str:
     return re.sub(r"\s*(?<!\S)" + re.escape(tag) + r"(?!\S)", "", body)
 
 
+def _emoji_pat(emoji: str) -> str:
+    return re.escape(emoji) + _OPT_VS
+
+
+def _metadata_region(body: str) -> tuple[str, str]:
+    """Split ``body`` into prefix/description and trailing metadata region."""
+    prefix, content = _split_checkbox(body)
+    start = metadata_start(content)
+    if start is None:
+        return body, ""
+    return prefix + content[:start], content[start:]
+
+
 def _remove_signifier(body: str, emoji: str, value_pat: str) -> str:
-    return re.sub(r"\s*" + re.escape(emoji) + r"\s*" + value_pat, "", body)
+    head, meta = _metadata_region(body)
+    if not meta:
+        return body
+    meta = re.sub(r"\s*" + _emoji_pat(emoji) + r"\s*" + value_pat, "", meta)
+    return head + meta
 
 
 def _set_signifier(body: str, emoji: str, value: str, value_pat: str) -> str:
@@ -256,6 +311,14 @@ def remove_date(body: str, emoji: str) -> str:
 
 def set_date(body: str, emoji: str, date: str) -> str:
     return _set_signifier(body, emoji, date, _DATE_PAT)
+
+
+def remove_scheduled_date(body: str) -> str:
+    return remove_date(remove_date(body, DATE_EMOJI["scheduled"]), SCHEDULED_ALT_EMOJI)
+
+
+def set_scheduled_date(body: str, date: str) -> str:
+    return append_token(remove_scheduled_date(body), f"{DATE_EMOJI['scheduled']} {date}")
 
 
 def set_id(body: str, value: str) -> str:
@@ -297,7 +360,8 @@ def set_recurrence(body: str, rule: str) -> str:
 
 def get_depends(body: str) -> list[str]:
     """Return the list of dependency ids from the ``⛔`` signifier."""
-    match = re.search(re.escape(DEPENDS_EMOJI) + r"\s*(" + _DEPENDS_PAT + r")", body)
+    _, meta = _metadata_region(body)
+    match = re.search(_emoji_pat(DEPENDS_EMOJI) + r"\s*(" + _DEPENDS_PAT + r")", meta)
     return [dep for dep in match.group(1).split(",") if dep] if match else []
 
 
@@ -374,7 +438,9 @@ def apply_edits(
     if priority is not None:
         if priority != "none" and priority not in PRIORITY:
             raise TaskLineError(f"unknown priority: {priority!r}")
-        body = PRIORITY_RE.sub("", body)
+        head, meta = _metadata_region(body)
+        if meta:
+            body = head + PRIORITY_RE.sub("", meta)
         if priority != "none":
             body = append_token(body, PRIORITY[priority])
 
@@ -390,9 +456,9 @@ def apply_edits(
             continue
         emoji = DATE_EMOJI[kind]
         if value == "none":
-            body = remove_date(body, emoji)
+            body = remove_scheduled_date(body) if kind == "scheduled" else remove_date(body, emoji)
         elif DATE_RE.match(value):
-            body = set_date(body, emoji, value)
+            body = set_scheduled_date(body, value) if kind == "scheduled" else set_date(body, emoji, value)
         else:
             raise TaskLineError(f"{kind} must be YYYY-MM-DD or 'none', got: {value!r}")
 
@@ -432,7 +498,7 @@ def set_status(line: str, char: str) -> str:
 
 
 def is_recurring(line: str) -> bool:
-    return RECURRENCE_EMOJI in line
+    return re.search(re.escape(RECURRENCE_EMOJI) + _OPT_VS, line) is not None
 
 
 @dataclass
@@ -471,7 +537,7 @@ class Task:
 
     @property
     def done(self) -> bool:
-        return self.status in DONE_STATUS
+        return is_done_status(self.status)
 
     @property
     def recurring(self) -> bool:
@@ -498,12 +564,15 @@ def parse(line: str, *, file: str | None = None, line_no: int | None = None) -> 
     description = re.sub(r"\s{2,}", " ", TAG_RE.sub("", desc_part)).strip()
 
     def value(emoji: str, pat: str = _DATE_PAT) -> str | None:
-        m = re.search(re.escape(emoji) + r"\s*(" + pat + r")", meta)
+        m = re.search(_emoji_pat(emoji) + r"\s*(" + pat + r")", meta)
         return m.group(1) if m else None
 
     # If a line carries more than one priority signifier, the Tasks plugin uses
     # the highest, not the first encountered — match that.
-    found = [PRIORITY_BY_EMOJI[e] for e in re.findall(r"[" + PRIORITY_EMOJI + r"]", meta)]
+    found = [
+        PRIORITY_BY_EMOJI[m.group(1)]
+        for m in re.finditer(r"([" + PRIORITY_EMOJI + r"])" + _OPT_VS, meta)
+    ]
     priority = max(found, key=PRIORITY_RANK.get) if found else None
 
     return Task(
@@ -562,7 +631,7 @@ def apply_status(line: str, *, target: str, today: str, guard_recurring: bool = 
     _check_status_char(target)
 
     current = get_status(line)
-    changes_completion = (target in DONE_STATUS) != (current in DONE_STATUS)
+    changes_completion = is_done_status(target) != is_done_status(current)
     if guard_recurring and changes_completion and is_recurring(line):
         raise RecurringCompletionError(
             "refusing to change completion of a 🔁 recurring task — "
@@ -592,7 +661,7 @@ def apply_completion(line: str, *, action: str, today: str) -> str:
     guard to :func:`apply_status`. For an arbitrary status character, call
     :func:`apply_status` directly (the public route the CLIs use).
     """
-    done_now = get_status(line) in DONE_STATUS
+    done_now = is_done_status(get_status(line))
     if action == "done":
         target = "x"
     elif action == "todo":

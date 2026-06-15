@@ -5,7 +5,9 @@ Run with `mise run test`, or `python3 -m unittest` from the project root.
 
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 # This file lives at <root>/_mise/tests/; the shared lib is at <root>/_mise/lib.
 _DOT_MISE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -13,6 +15,7 @@ sys.path.insert(0, os.path.join(_DOT_MISE, "lib"))
 
 import taskline  # noqa: E402
 import taskquery as tq  # noqa: E402
+import usagegen  # noqa: E402
 import vaulttasks  # noqa: E402
 
 TODAY = "2026-06-14"  # a Sunday (ISO week 2026-W24)
@@ -144,6 +147,18 @@ class Query(unittest.TestCase):
 
     def test_blocked(self):
         self.assertEqual({t.id for t in tq.query(CORPUS, today=TODAY, blocked=True)}, {"eeeeee"})
+
+    def test_dependency_blocked_requires_existing_open_task(self):
+        dependent = task("- [ ] waiting ⛔ aaaaaa 🆔 depdep")
+        stale = task("- [ ] stale dep ⛔ nope 🆔 stale1")
+        done_dep = task("- [ ] done dep ⛔ ffffff 🆔 done01")
+        got = tq.query(
+            [dependent, stale, done_dep],
+            today=TODAY,
+            blocked=True,
+            dependency_index=tq.index_by_id(CORPUS),
+        )
+        self.assertEqual([t.id for t in got], ["depdep"])
 
     def test_has_id(self):
         # every fixture has an id
@@ -285,6 +300,18 @@ class Dashboards(unittest.TestCase):
         self.assertEqual(by_id["gggggg"], ["CANCELLED"])
         self.assertEqual(by_id["zzzzzz"], ["MISSING"])
 
+    def test_check_dashboard_uses_status_type_config(self):
+        taskline.configure_status_types({"!": "DONE", "*": "NON_TASK"})
+        self.addCleanup(taskline.configure_status_types)
+        results = tq.check_dashboard(
+            "['impid','journal'].includes(task.id)",
+            [
+                task("- [!] important 🆔 impid"),
+                task("- [*] journal 🆔 journal"),
+            ],
+        )
+        self.assertEqual([r["status"] for r in results], ["DONE", "NON_TASK"])
+
     def test_check_dashboard_multiple_tasks_same_id(self):
         dup = CORPUS + [task("- [ ] Another bbbbbb #p/x 🆔 bbbbbb", line_no=9)]
         results = tq.check_dashboard("['bbbbbb'].includes(task.id)", dup)
@@ -324,6 +351,38 @@ class TaskToDict(unittest.TestCase):
         self.assertTrue(d["done"])
         self.assertFalse(d["recurring"])
         self.assertEqual(d["tags"], ["#p/beta", "#t1"])
+
+
+class Validation(unittest.TestCase):
+    def test_validate_date_spec_rejects_bad_text_without_data(self):
+        with self.assertRaises(ValueError):
+            tq.validate_date_spec("tomorow", TODAY)
+
+    def test_validate_week_spec_rejects_date_language(self):
+        with self.assertRaises(ValueError):
+            tq.validate_week_spec("none", TODAY)
+
+    def test_tq_run_validates_week_before_loading(self):
+        mod = usagegen.load_module("task-query.py")
+        args = mod.build_parser().parse_args(["--week", "none", "--count"])
+        with self.assertRaises(ValueError):
+            mod.run(args, TODAY)
+
+
+class VaultTasks(unittest.TestCase):
+    def test_status_types_load_from_plugin_config(self):
+        root = tempfile.mkdtemp()
+        cfg = os.path.join(root, ".obsidian", "plugins", "obsidian-tasks-plugin")
+        os.makedirs(cfg)
+        with open(os.path.join(cfg, "data.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"statusSettings":{"coreStatuses":[{"symbol":"x","type":"DONE"}],'
+                     '"customStatuses":[{"symbol":"!","type":"TODO"}]}}')
+        self.assertEqual(vaulttasks.load_status_types(root)["!"], "TODO")
+
+    def test_malformed_tasks_json_is_obsidian_error(self):
+        with mock.patch.object(vaulttasks, "obsidian", side_effect=["not json"]):
+            with self.assertRaises(vaulttasks.ObsidianError):
+                vaulttasks.load_active()
 
 
 if __name__ == "__main__":

@@ -88,6 +88,19 @@ def resolve_range(spec: str, today: str) -> tuple[str | None, str | None]:
     raise ValueError(f"not a date range: {spec!r}")
 
 
+def validate_date_spec(spec: str | None, today: str) -> None:
+    """Raise ``ValueError`` if ``spec`` is not a recognised date filter."""
+    if spec is None or spec in ("none", "any", "overdue", "today"):
+        return
+    resolve_range(spec, today)
+
+
+def validate_week_spec(spec: str | None, today: str) -> None:
+    """Raise ``ValueError`` if ``spec`` is not a recognised week filter."""
+    if spec is not None:
+        resolve_week(spec, today)
+
+
 def match_date(value: str | None, spec: str, today: str) -> bool:
     """Test a task's date field (``value``, possibly ``None``) against ``spec``.
 
@@ -114,9 +127,17 @@ def match_date(value: str | None, spec: str, today: str) -> bool:
 # ---------------------------------------------------------------------------
 
 # A task is "blocked" if explicitly tagged #blocked (the vault's convention for
-# waiting-on-external-dependency) or if it declares Tasks-plugin dependencies.
-def is_blocked(task: taskline.Task) -> bool:
-    return "#blocked" in task.tags or bool(task.depends)
+# waiting-on-external-dependency) or if it declares an unresolved dependency on
+# an existing open task.
+def is_blocked(task: taskline.Task, dependency_index=None) -> bool:
+    if "#blocked" in task.tags:
+        return True
+    if not task.depends or dependency_index is None:
+        return False
+    for dep in task.depends:
+        if any(taskline.is_open_status(t.status) for t in dependency_index.get(dep, [])):
+            return True
+    return False
 
 
 def _norm_priorities(priority) -> set[str]:
@@ -145,6 +166,7 @@ def query(
     unscheduled: bool = False,
     grep: str | None = None,
     exclude_ids=(),
+    dependency_index=None,
 ):
     """Return the subset of ``tasks`` matching every supplied criterion.
 
@@ -183,7 +205,7 @@ def query(
             continue
         if recurring is not None and t.recurring != recurring:
             continue
-        if blocked is not None and is_blocked(t) != blocked:
+        if blocked is not None and is_blocked(t, dependency_index) != blocked:
             continue
         if has_id is not None and (t.id is not None) != has_id:
             continue
@@ -299,8 +321,13 @@ def duplicate_ids(tasks) -> dict[str, list[taskline.Task]]:
     return {i: ts for i, ts in index_by_id(tasks).items() if len(ts) > 1}
 
 
-# Status-char → integrity label for a single task an id resolves to.
-_STATUS_LABEL = {"x": "DONE", "X": "DONE", "-": "CANCELLED", ">": "MIGRATED"}
+def status_label(status: str) -> str:
+    if status == ">":
+        return "MIGRATED"
+    typ = taskline.status_type(status)
+    if typ in {"DONE", "CANCELLED", "NON_TASK"}:
+        return typ
+    return "OK"
 
 
 def check_dashboard(text: str, tasks) -> list[dict]:
@@ -332,7 +359,7 @@ def check_dashboard(text: str, tasks) -> list[dict]:
             results.append({"id": ref, "status": "DUPLICATE", "task": None})
         else:
             task = matches[0]
-            label = _STATUS_LABEL.get(task.status, "OK")
+            label = status_label(task.status)
             results.append({"id": ref, "status": label, "task": task})
     return results
 

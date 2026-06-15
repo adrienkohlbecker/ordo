@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-#MISE description="Query active vault tasks (filter/sort by project, priority, dates, week, id; check dashboards)"
+#MISE description="Query active vault tasks (filter/sort by project, priority, dates, week, id)"
 #MISE alias=["tq", "tasks", "at"]
 # >>> generated usage spec — run `mise run gen-usage` after editing argparse >>>
 #USAGE flag "--status" {
@@ -14,10 +14,10 @@
 #USAGE   arg "<YYYY-MM-DD>"
 #USAGE }
 #USAGE flag "--project" {
-#USAGE   help "only #p/<NAME> (prefix optional)"
-#USAGE   arg "<NAME>"
+#USAGE   help "only #p/<project> (prefix optional)"
+#USAGE   arg "<project>"
 #USAGE }
-#USAGE flag "--tag" {
+#USAGE flag "--tag --tags" {
 #USAGE   help "require this tag (repeatable; # optional)"
 #USAGE   var #true
 #USAGE   arg "<TAG>"
@@ -25,15 +25,21 @@
 #USAGE flag "--priority" {
 #USAGE   help "priority is one of these (repeatable: highest..lowest)"
 #USAGE   var #true
-#USAGE   arg "<NAME>"
+#USAGE   arg "<priority>" {
+#USAGE     choices "highest" "high" "medium" "low" "lowest"
+#USAGE   }
 #USAGE }
 #USAGE flag "--min-priority" {
 #USAGE   help "priority at least this urgent"
-#USAGE   arg "<NAME>"
+#USAGE   arg "<priority>" {
+#USAGE     choices "highest" "high" "medium" "low" "lowest"
+#USAGE   }
 #USAGE }
 #USAGE flag "--effort" {
 #USAGE   help "effort tag, e.g. t2 (# optional)"
-#USAGE   arg "<NAME>"
+#USAGE   arg "<effort>" {
+#USAGE     choices "t0" "t1" "t2" "t3"
+#USAGE   }
 #USAGE }
 #USAGE flag "--recurring" help="only recurring (--no-recurring for non-recurring)" negate="--no-recurring"
 #USAGE flag "--blocked" help="only #blocked / dependency-blocked (--no-blocked to exclude)" negate="--no-blocked"
@@ -64,15 +70,6 @@
 #USAGE   var #true
 #USAGE   arg "<ID>"
 #USAGE }
-#USAGE flag "--resolve" {
-#USAGE   help "look up comma-separated ids -> file:line"
-#USAGE   arg "<IDS>"
-#USAGE }
-#USAGE flag "--duplicate-ids" help="ids carried by more than one task" default=#false
-#USAGE flag "--check-dashboard" {
-#USAGE   help "verify a dashboard's 🆔 references (OK/MISSING/DONE/CANCELLED/DUPLICATE)"
-#USAGE   arg "<FILE>"
-#USAGE }
 #USAGE flag "--sort" {
 #USAGE   help "comma-separated sort keys, '-' prefix = desc (priority,due,scheduled,start,project,effort,line,...)"
 #USAGE   arg "<KEYS>"
@@ -84,11 +81,15 @@
 #USAGE flag "--json" help="compact ndjson, one record per line" default=#false
 #USAGE flag "--count" help="print the count only" default=#false
 #USAGE flag "--no-header" help="omit the --fields header row (for piping into task-edit --stdin)" default=#false
+#USAGE complete "project" run="mise -q run tq -- --status all --fields project --no-header 2>/dev/null | sort -u"
+#USAGE complete "TAG" run="mise -q run tq -- --status all --fields tags --no-header 2>/dev/null | awk -F, '{for (i=1; i<=NF; i++) if (length($i)) print $i}' | sort -u"
+#USAGE complete "A,B,C" run="printf '%s\\n' ref raw status description tags project effort priority priority_rank start scheduled due created cancelled done_date recurrence id on_completion depends block_ref file line done recurring"
+#USAGE complete "KEYS" run="printf '%s\\n' priority -priority due -due scheduled -scheduled start -start created -created cancelled -cancelled project -project effort -effort file -file line -line description -description id -id"
 # <<< end generated usage spec <<<
-"""Rich querying over the vault's active tasks — the one task-query interface.
+"""Rich querying over the vault's active tasks — the everyday task-query interface.
 
 Thin CLI over ``lib/vaulttasks.py`` (loading) and ``lib/taskquery.py`` (pure
-filter/sort/dashboard logic). With no filters it prints the full active list, so
+filter/sort logic). With no filters it prints the full active list, so
 it subsumes the old ``active-tasks`` task (kept as the ``tasks``/``at`` aliases).
 
 Output formats, leanest first (designed for low-token agent consumption):
@@ -103,9 +104,6 @@ Examples (via mise):
     mise run tq -- --week next                 # scheduled/due/start fall in next week
     mise run tq -- --unscheduled --project beta
     mise run tq -- --grep draft --fields ref,due,priority,description
-    mise run tq -- --resolve aaaaaa,bbbbbb
-    mise run tq -- --duplicate-ids
-    mise run tq -- --check-dashboard Braindump.md
 """
 
 from __future__ import annotations
@@ -114,15 +112,14 @@ import argparse
 import datetime
 import json
 import os
+import shlex
 import sys
-from pathlib import Path
 
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # <root>/_mise/lib
 
 from _bootstrap import PROJECT_ROOT  # noqa: E402
 import taskquery  # noqa: E402
-import vault  # noqa: E402
 import vaulttasks  # noqa: E402
 
 
@@ -130,6 +127,16 @@ import vaulttasks  # noqa: E402
 # ``ref`` (file:line). Derived from vaulttasks.TASK_FIELDS so the single source of
 # truth is the Task dataclass — no parallel hand-maintained list to drift.
 FIELDS = ["ref", *vaulttasks.TASK_FIELDS]
+SORT_KEYS = (
+    "priority", "-priority", "due", "-due", "scheduled", "-scheduled",
+    "start", "-start", "created", "-created", "cancelled", "-cancelled",
+    "project", "-project", "effort", "-effort", "file", "-file", "line",
+    "-line", "description", "-description", "id", "-id",
+)
+
+
+def usage_printf(values) -> str:
+    return "run=\"printf '%s\\\\n' " + " ".join(shlex.quote(v) for v in values) + "\""
 
 
 def _render(value) -> str:
@@ -162,13 +169,16 @@ def build_parser() -> argparse.ArgumentParser:
                    help="override today's date (testing)")
 
     f = p.add_argument_group("filters")
-    f.add_argument("--project", metavar="NAME", help="only #p/<NAME> (prefix optional)")
-    f.add_argument("--tag", action="append", default=[], metavar="TAG",
+    f.add_argument("--project", metavar="project", help="only #p/<project> (prefix optional)")
+    f.add_argument("--tag", "--tags", action="append", default=[], metavar="TAG",
                    help="require this tag (repeatable; # optional)")
-    f.add_argument("--priority", action="append", default=[], metavar="NAME",
+    f.add_argument("--priority", action="append", default=[], metavar="priority",
+                   choices=tuple(vaulttasks.taskline.PRIORITY),
                    help="priority is one of these (repeatable: highest..lowest)")
-    f.add_argument("--min-priority", metavar="NAME", help="priority at least this urgent")
-    f.add_argument("--effort", metavar="NAME", help="effort tag, e.g. t2 (# optional)")
+    f.add_argument("--min-priority", metavar="priority", choices=tuple(vaulttasks.taskline.PRIORITY),
+                   help="priority at least this urgent")
+    f.add_argument("--effort", metavar="effort", choices=("t0", "t1", "t2", "t3"),
+                   help="effort tag, e.g. t2 (# optional)")
     f.add_argument("--recurring", action=argparse.BooleanOptionalAction, default=None,
                    help="only recurring (--no-recurring for non-recurring)")
     f.add_argument("--blocked", action=argparse.BooleanOptionalAction, default=None,
@@ -186,12 +196,6 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--exclude-id", action="append", default=[], metavar="ID",
                    help="drop tasks with this id (repeatable)")
 
-    m = p.add_argument_group("special modes (ignore filters, load all states)")
-    m.add_argument("--resolve", metavar="IDS", help="look up comma-separated ids -> file:line")
-    m.add_argument("--duplicate-ids", action="store_true", help="ids carried by more than one task")
-    m.add_argument("--check-dashboard", metavar="FILE",
-                   help="verify a dashboard's 🆔 references (OK/MISSING/DONE/CANCELLED/DUPLICATE)")
-
     o = p.add_argument_group("output")
     o.add_argument("--sort", metavar="KEYS", help="comma-separated sort keys, '-' prefix = desc "
                    "(priority,due,scheduled,start,project,effort,line,...)")
@@ -201,6 +205,12 @@ def build_parser() -> argparse.ArgumentParser:
     out.add_argument("--count", action="store_true", help="print the count only")
     o.add_argument("--no-header", action="store_true",
                    help="omit the --fields header row (for piping into task-edit --stdin)")
+    p.usage_completions = [
+        ('project', 'run="mise -q run tq -- --status all --fields project --no-header 2>/dev/null | sort -u"'),
+        ('TAG', "run=\"mise -q run tq -- --status all --fields tags --no-header 2>/dev/null | awk -F, '{for (i=1; i<=NF; i++) if (length($i)) print $i}' | sort -u\""),
+        ('A,B,C', usage_printf(FIELDS)),
+        ('KEYS', usage_printf(SORT_KEYS)),
+    ]
     return p
 
 
@@ -230,33 +240,6 @@ def emit(tasks, args) -> None:
         print(f"{t.file}:{t.line}\t{t.raw}")
 
 
-def run_check_dashboard(path: str, today: str) -> int:
-    try:
-        full = vault.resolve_within(PROJECT_ROOT, path)
-    except vault.RefError as exc:
-        sys.exit(str(exc))
-    if not os.path.exists(full):
-        sys.exit(f"dashboard not found: {path}")
-    text = Path(full).read_text(encoding="utf-8")
-    tasks = vaulttasks.load_active("all")
-    results = taskquery.check_dashboard(text, tasks)
-    # MISSING/DUPLICATE are broken references (real problems). DONE is by design
-    # (dashboards keep completed tasks visible); CANCELLED/MIGRATED are advisory.
-    problems = {"MISSING", "DUPLICATE"}
-    counts = {}
-    for r in results:
-        t = r["task"]
-        where = f"\t{t.file}:{t.line}\t{t.description}" if t else ""
-        print(f"{r['status']:<9} {r['id']}{where}")
-        counts[r["status"]] = counts.get(r["status"], 0) + 1
-    summary = "  ".join(f"{k}={v}" for k, v in sorted(counts.items()))
-    n_problems = sum(counts.get(k, 0) for k in problems)
-    print(f"\n{len(results)} references — {summary}", file=sys.stderr)
-    if n_problems:
-        print(f"{n_problems} broken reference(s): MISSING/DUPLICATE", file=sys.stderr)
-    return 1 if n_problems else 0
-
-
 def main() -> None:
     args = build_parser().parse_args()
     today = (args.today or datetime.date.today()).isoformat()
@@ -270,30 +253,15 @@ def main() -> None:
 
 
 def run(args, today: str) -> None:
-    if args.check_dashboard:
-        sys.exit(run_check_dashboard(args.check_dashboard, today))
-
-    if args.duplicate_ids:
-        dups = taskquery.duplicate_ids(vaulttasks.load_active("all"))
-        if not dups:
-            print("no duplicate ids", file=sys.stderr)
-            return
-        for i, ts in sorted(dups.items()):
-            for t in ts:
-                print(f"{i}\t{t.file}:{t.line}\t{t.description}")
-        return
-
-    if args.resolve:
-        ids = [i.strip() for i in args.resolve.split(",") if i.strip()]
-        found = taskquery.resolve(vaulttasks.load_active("all"), ids)
-        for i, t in found.items():
-            if t is None:
-                print(f"{i}\tMISSING")
-            else:
-                print(f"{i}\t{t.file}:{t.line}\t{t.raw}")
-        return
+    for spec in (args.scheduled, args.due, args.start):
+        taskquery.validate_date_spec(spec, today)
+    taskquery.validate_week_spec(args.week, today)
 
     tasks = vaulttasks.load_active(args.status)
+    dependency_index = None
+    if args.blocked is not None:
+        all_tasks = tasks if args.status == "all" else vaulttasks.load_active("all")
+        dependency_index = taskquery.index_by_id(all_tasks)
     tasks = taskquery.query(
         tasks,
         today=today,
@@ -312,6 +280,7 @@ def run(args, today: str) -> None:
         unscheduled=args.unscheduled,
         grep=args.grep,
         exclude_ids=args.exclude_id,
+        dependency_index=dependency_index,
     )
 
     if args.sort:

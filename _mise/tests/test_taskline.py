@@ -43,6 +43,9 @@ class IsTaskLine(unittest.TestCase):
         self.assertTrue(taskline.is_task_line("    - [ ] indented"))
         self.assertTrue(taskline.is_task_line("\t* [x] star"))
         self.assertTrue(taskline.is_task_line("+ [ ] plus"))
+        self.assertTrue(taskline.is_task_line("> - [ ] callout"))
+        self.assertTrue(taskline.is_task_line("1. [ ] numbered"))
+        self.assertTrue(taskline.is_task_line("1) [ ] numbered"))
 
     def test_rejects_non_tasks(self):
         for line in ("Not a task", "- bullet no box", "## heading", "- [ ]no space", ""):
@@ -202,6 +205,11 @@ class Dates(unittest.TestCase):
 
     def test_remove_missing_date_no_change(self):
         self.assertEqual(edit(RICH, due="none"), RICH)
+
+    def test_scheduled_alt_removed_and_replaced(self):
+        line = "- [ ] x ⌛ 2026-02-02"
+        self.assertEqual(edit(line, scheduled="none"), "- [ ] x")
+        self.assertEqual(edit(line, scheduled="2026-03-03"), "- [ ] x ⏳ 2026-03-03")
 
     def test_does_not_disturb_recurrence(self):
         out = edit(RICH, due="2026-09-09")
@@ -421,6 +429,8 @@ class Status(unittest.TestCase):
     def test_set_status(self):
         self.assertEqual(taskline.set_status("- [ ] a", "x"), "- [x] a")
         self.assertEqual(taskline.set_status("- [x] a #t1", " "), "- [ ] a #t1")
+        self.assertEqual(taskline.set_status("> - [ ] a", "x"), "> - [x] a")
+        self.assertEqual(taskline.set_status("1. [ ] a", "x"), "1. [x] a")
 
     def test_set_status_rejects_multichar(self):
         with self.assertRaises(TaskLineError):
@@ -437,6 +447,8 @@ class Status(unittest.TestCase):
     def test_is_recurring(self):
         self.assertTrue(taskline.is_recurring(RECUR))
         self.assertFalse(taskline.is_recurring(DONE))
+        self.assertTrue(taskline.is_recurring("- [ ] explain the 🔁 icon"))
+        self.assertTrue(taskline.is_recurring("- [ ] review the queue 🔁️ weekly"))
 
 
 class Completion(unittest.TestCase):
@@ -826,6 +838,24 @@ class MetadataBoundary(unittest.TestCase):
         out = edit("- [ ] Follow up with reviewer 🛫 2026-02-19 #p/alpha ⏫", add_tags=["#blocked"])
         self.assertEqual(out, "- [ ] Follow up with reviewer #blocked 🛫 2026-02-19 #p/alpha ⏫")
         self.assertEqual(parse(out).start, "2026-02-19")
+
+    def test_priority_setter_ignores_prose_emoji(self):
+        out = edit("- [ ] press 🔼 then file it 📅 2026-01-01 🔽", priority="high")
+        self.assertEqual(out, "- [ ] press 🔼 then file it 📅 2026-01-01 ⏫")
+
+    def test_date_setter_ignores_prose_emoji(self):
+        out = edit("- [ ] check the 📅 calendar 📅 2026-01-01", due="2026-02-02")
+        self.assertEqual(out, "- [ ] check the 📅 calendar 📅 2026-02-02")
+
+    def test_terminal_stamp_cleanup_ignores_prose_emoji(self):
+        line = "- [x] say ✅ in docs ✅ 2026-01-01"
+        self.assertEqual(apply_status(line, target=" ", today=TODAY), "- [ ] say ✅ in docs")
+
+    def test_variation_selector_metadata_parses(self):
+        p = parse("- [ ] x 📅️ 2026-01-01 🔼️ 🆔️ abc123")
+        self.assertEqual(p.due, "2026-01-01")
+        self.assertEqual(p.priority, "medium")
+        self.assertEqual(p.id, "abc123")
 
 
 class RoundTrip(unittest.TestCase):

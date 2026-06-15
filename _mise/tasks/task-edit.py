@@ -169,7 +169,7 @@ or carried by more than one task). ``--dry-run`` previews without writing.
     mise run te -- set $REF --priority high --due 2026-07-01 --add-tag '#blocked'
     mise run te -- complete --id k3m9p2
     mise run te -- cancel --id 3x6c54
-    mise run tq -- --duplicate-ids --fields id | mise run te -- supersede --stdin
+    mise run tm -- --duplicate-ids | mise run te -- supersede --stdin
     mise run tq -- --project alpha --grep draft --fields id | mise run te -- cancel --stdin
 
 Recurring (🔁) tasks: completing one is refused (exit non-zero, nothing written)
@@ -324,9 +324,12 @@ def main() -> None:
     stdin_lines = list(sys.stdin) if args.stdin else []
     expect_ids = stdin_expectations(stdin_lines)
     try:
-        refs = taskedit.collect_targets(args.refs, args.ids, stdin_lines, _load_index)
+        refs, id_expectations = taskedit.collect_targets_with_expectations(
+            args.refs, args.ids, stdin_lines, _load_index
+        )
     except (taskedit.TargetError, vaulttasks.ObsidianError) as exc:
         sys.exit(str(exc))
+    expect_ids.update(id_expectations)
     multi = len(refs) > 1
 
     changed = unchanged = failed = 0
