@@ -81,7 +81,7 @@
 #USAGE flag "--json" help="compact ndjson, one record per line" default=#false
 #USAGE flag "--count" help="print the count only" default=#false
 #USAGE flag "--no-header" help="omit the --fields header row (for piping into task-edit --stdin)" default=#false
-#USAGE complete "project" run="mise -q run tq -- --status all --fields project --no-header 2>/dev/null | sort -u"
+#USAGE complete "project" run="mise -q run tq -- --status all --fields project --no-header 2>/dev/null | awk 'NF' | sort -u"
 #USAGE complete "TAG" run="mise -q run tq -- --status all --fields tags --no-header 2>/dev/null | awk -F, '{for (i=1; i<=NF; i++) if (length($i)) print $i}' | sort -u"
 #USAGE complete "A,B,C" run="printf '%s\\n' ref raw status description tags project effort priority priority_rank start scheduled due created cancelled done_date recurrence id on_completion depends block_ref file line done recurring"
 #USAGE complete "KEYS" run="printf '%s\\n' priority -priority due -due scheduled -scheduled start -start created -created cancelled -cancelled project -project effort -effort file -file line -line description -description id -id"
@@ -206,7 +206,7 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("--no-header", action="store_true",
                    help="omit the --fields header row (for piping into task-edit --stdin)")
     p.usage_completions = [
-        ('project', 'run="mise -q run tq -- --status all --fields project --no-header 2>/dev/null | sort -u"'),
+        ('project', 'run="mise -q run tq -- --status all --fields project --no-header 2>/dev/null | awk \'NF\' | sort -u"'),
         ('TAG', "run=\"mise -q run tq -- --status all --fields tags --no-header 2>/dev/null | awk -F, '{for (i=1; i<=NF; i++) if (length($i)) print $i}' | sort -u\""),
         ('A,B,C', usage_printf(FIELDS)),
         ('KEYS', usage_printf(SORT_KEYS)),
