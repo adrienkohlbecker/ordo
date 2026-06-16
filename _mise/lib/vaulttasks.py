@@ -36,6 +36,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 import taskline
 
@@ -93,6 +94,35 @@ def obsidian(*args: str) -> str:
     )
 
 
+# A read command on a populated vault always emits output (at minimum a `[]`
+# array or the `tag verbose` header). Empty stdout means the app was momentarily
+# busy — e.g. mid-write after an Advanced URI append — and returned only the
+# stripped banner. That is a failed load, NOT an empty vault: treating it as
+# "zero tasks" silently makes every dashboard 🆔 resolve as MISSING. Retry the
+# transient, then fail loudly.
+READ_RETRIES = 3
+READ_RETRY_DELAY = 0.5
+
+
+def obsidian_read(*args: str) -> str:
+    """Run a read-only obsidian subcommand whose output is never legitimately
+    empty, retrying a transient empty response before raising.
+
+    Use this (not :func:`obsidian`) wherever empty stdout signals a failed load
+    rather than a valid result.
+    """
+    for attempt in range(READ_RETRIES):
+        out = obsidian(*args)
+        if out.strip():
+            return out
+        if attempt < READ_RETRIES - 1:
+            time.sleep(READ_RETRY_DELAY)
+    raise ObsidianError(
+        f"obsidian {' '.join(args)} returned no output after {READ_RETRIES} "
+        "attempts (app busy or unresponsive?)"
+    )
+
+
 def _project_root() -> str:
     return os.environ.get("MISE_PROJECT_ROOT") or os.getcwd()
 
@@ -126,7 +156,7 @@ def configure_taskline_statuses(root: str | None = None) -> None:
 def notasks_files() -> set[str]:
     """Vault-relative paths of notes whose frontmatter tags include #notasks."""
     # Output: first line is "#notasks\t<count>", remaining lines are file paths.
-    lines = obsidian("tag", f"name={NOTASKS_TAG}", "verbose").splitlines()
+    lines = obsidian_read("tag", f"name={NOTASKS_TAG}", "verbose").splitlines()
     return {line.strip() for line in lines[1:] if line.strip()}
 
 
@@ -147,9 +177,9 @@ def load_active(status: str = "todo") -> list[taskline.Task]:
     if status in ("todo", "done"):
         args.append(status)
     configure_taskline_statuses()
-    raw = obsidian(*args)
+    raw = obsidian_read(*args)
     try:
-        rows = json.loads(raw) if raw.strip() else []
+        rows = json.loads(raw)
     except json.JSONDecodeError as exc:
         preview = raw[:200].replace("\n", "\\n")
         raise ObsidianError(f"obsidian tasks returned malformed JSON: {preview!r}") from exc
