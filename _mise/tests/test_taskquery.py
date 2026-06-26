@@ -466,6 +466,30 @@ class NoteParsing(unittest.TestCase):
             ["- [ ] real", "- [x] real two"],
         )
 
+    def test_iter_task_lines_longer_fence_not_closed_by_shorter(self):
+        # A 4-backtick block stays open across an inner 3-backtick line (CommonMark:
+        # a closing run must be at least as long), so its tasks never leak out.
+        text = (
+            "````tasks\n"
+            "- [ ] inside outer\n"
+            "```\n"
+            "- [ ] still inside\n"
+            "````\n"
+            "- [ ] real\n"
+        )
+        self.assertEqual([t[1] for t in tq.iter_task_lines(text)], ["- [ ] real"])
+
+    def test_iter_task_lines_closer_with_info_string_does_not_close(self):
+        # Only a bare run closes a block; a run carrying an info string is content.
+        text = "```\n- [ ] inside\n```python\n- [ ] still inside\n```\n- [ ] real\n"
+        self.assertEqual([t[1] for t in tq.iter_task_lines(text)], ["- [ ] real"])
+
+    def test_iter_task_lines_skips_blockquoted_fence(self):
+        # taskline treats blockquoted "- [ ]" as a task, so a fenced example inside
+        # a blockquote must be recognised as code and excluded.
+        text = "> ```tasks\n> - [ ] quoted fenced\n> ```\n- [ ] real\n"
+        self.assertEqual([t[1] for t in tq.iter_task_lines(text)], ["- [ ] real"])
+
 
 class VaultTasks(unittest.TestCase):
     def test_status_types_load_from_plugin_config(self):

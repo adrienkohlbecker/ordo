@@ -141,6 +141,12 @@ _EMBEDDED_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _COMPACT_DATE_RE = re.compile(r"^(\d{4})(\d{2})(\d{2})(?!\d)")
 # Leading YAML frontmatter: from the opening `---` line to the first closing one.
 _FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.DOTALL)
+# A code-fence line: an optional blockquote prefix, then a run of >=3 backticks
+# or tildes (group 1), then the rest (group 2 — an info string on the opener,
+# which must be empty on a closer). Blockquote prefixes are stripped because the
+# Tasks plugin (and taskline) treat blockquoted task lines as tasks, so a fenced
+# example inside a blockquote must still be recognised as code.
+_CODE_FENCE_RE = re.compile(r"^(?:[ \t]*>)*[ \t]*([`~]{3,})(.*)$")
 
 
 def _valid_date(text: str | None) -> str | None:
@@ -241,28 +247,32 @@ def iter_task_lines(text: str):
     CLI reported task text. Lines inside the leading YAML frontmatter and inside
     fenced code blocks (```` ``` ````/``~~~``) are skipped — the Tasks plugin
     ignores those, and skipping them keeps documentation examples out of the set.
+
+    A fenced block is closed only by a same-character run at least as long as the
+    one that opened it (CommonMark's rule), so an inner ```` ``` ```` does not
+    prematurely end an outer ```` ```` ```` block and leak its contents.
     """
     out = []
     in_frontmatter = False
-    fence = None  # the ```/~~~ run that opened the current code block, or None
+    fence = None  # (char, length) of the open code fence, or None
     for line_no, line in enumerate(text.splitlines(), 1):
-        lead = line.lstrip()
-        if line_no == 1 and line.strip() == "---":
+        stripped = line.strip()
+        if line_no == 1 and stripped == "---":
             in_frontmatter = True
             continue
         if in_frontmatter:
-            if line.strip() == "---":
+            if stripped == "---":
                 in_frontmatter = False
             continue
-        if fence is None and (lead.startswith("```") or lead.startswith("~~~")):
-            fence = lead[0] * 3
-            continue
-        if fence is not None:
-            if lead.startswith(fence):
-                fence = None
-            continue
-        if taskline.is_task_line(line):
-            out.append((line_no, line.strip()))
+        m = _CODE_FENCE_RE.match(line)
+        if fence is None:
+            if m:
+                fence = (m.group(1)[0], len(m.group(1)))
+            elif taskline.is_task_line(line):
+                out.append((line_no, stripped))
+        elif m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] \
+                and not m.group(2).strip():
+            fence = None
     return out
 
 
@@ -429,7 +439,7 @@ _ID_TOKEN_RE = re.compile(r"['\"]([" + taskline.ID_CHARS + r"]+)['\"]")
 # `tasks` info-string so an unrelated fenced block (a ```python snippet, a quoted
 # doc example) that happens to contain `.includes(task.id)` isn't harvested as a
 # real reference.
-_FENCE_RE = re.compile(r"```tasks\b.*?```", re.DOTALL)
+_TASKS_BLOCK_RE = re.compile(r"```tasks\b.*?```", re.DOTALL)
 
 
 def dashboard_ids(text: str) -> list[str]:
@@ -444,7 +454,7 @@ def dashboard_ids(text: str) -> list[str]:
     ids: list[str] = []
     # Fall back to treating the whole text as one block (tests/callers may pass a
     # bare filter expression with no code fence).
-    for block in _FENCE_RE.findall(text) or [text]:
+    for block in _TASKS_BLOCK_RE.findall(text) or [text]:
         arrays = _INCLUDES_RE.findall(block) or _INDEXOF_RE.findall(block)
         for arr in arrays:
             ids.extend(_ID_TOKEN_RE.findall(arr))
