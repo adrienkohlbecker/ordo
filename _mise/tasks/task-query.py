@@ -61,6 +61,7 @@
 #USAGE   arg "<SPEC>"
 #USAGE }
 #USAGE flag "--unscheduled" help="no scheduled AND no due date (not on any plan)" default=#false
+#USAGE flag "--include-future-start" help="also show tasks whose 🛫 start date is in the future (hidden by default; implied by --start/--week)" default=#false
 #USAGE flag "--grep" {
 #USAGE   help "case-insensitive substring of the raw line"
 #USAGE   arg "<TEXT>"
@@ -192,6 +193,9 @@ def build_parser() -> argparse.ArgumentParser:
                    "(current|next|YYYY-Www)")
     f.add_argument("--unscheduled", action="store_true",
                    help="no scheduled AND no due date (not on any plan)")
+    f.add_argument("--include-future-start", action="store_true",
+                   help="also show tasks whose 🛫 start date is in the future "
+                        "(hidden by default; implied by --start/--week)")
     f.add_argument("--grep", metavar="TEXT", help="case-insensitive substring of the raw line")
     f.add_argument("--exclude-id", action="append", default=[], metavar="ID",
                    help="drop tasks with this id (repeatable)")
@@ -278,6 +282,13 @@ def run(args, today: str) -> None:
         start=args.start,
         week=args.week,
         unscheduled=args.unscheduled,
+        # Hide not-yet-startable (future 🛫) tasks by default. An explicit start
+        # query (--start) or week view (--week, which considers the start field)
+        # is asking about future dates, so it turns the gate off — as does the
+        # explicit override.
+        hide_future_start=not (
+            args.include_future_start or args.start is not None or args.week is not None
+        ),
         grep=args.grep,
         exclude_ids=args.exclude_id,
         dependency_index=dependency_index,

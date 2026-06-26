@@ -195,6 +195,21 @@ class Query(unittest.TestCase):
         got = tq.query(CORPUS, today=TODAY, unscheduled=True, done=False)
         self.assertEqual({t.id for t in got}, {"cccccc", "dddddd", "gggggg"})
 
+    def test_hide_future_start(self):
+        # dddddd has 🛫 2026-06-15 (future of TODAY 2026-06-14) → hidden; tasks
+        # with no start date are always kept. Off by default, so the unfiltered
+        # query still includes it (see test_recurring etc.).
+        kept = {t.id for t in tq.query(CORPUS, today=TODAY, hide_future_start=True)}
+        self.assertNotIn("dddddd", kept)
+        self.assertIn("aaaaaa", kept)  # no 🛫, kept
+        self.assertIn("dddddd", {t.id for t in tq.query(CORPUS, today=TODAY)})
+
+    def test_hide_future_start_keeps_today_and_past(self):
+        started = task("- [ ] started today 🛫 2026-06-14 🆔 hhhhhh")
+        past = task("- [ ] started earlier 🛫 2026-06-01 🆔 iiiiii")
+        got = tq.query([started, past], today=TODAY, hide_future_start=True)
+        self.assertEqual({t.id for t in got}, {"hhhhhh", "iiiiii"})
+
     def test_combined(self):
         got = tq.query(CORPUS, today=TODAY, project="alpha", done=False, effort="t0")
         self.assertEqual({t.id for t in got}, {"aaaaaa", "dddddd"})

@@ -318,6 +318,7 @@ def query(
     start: str | None = None,
     week: str | None = None,
     unscheduled: bool = False,
+    hide_future_start: bool = False,
     grep: str | None = None,
     exclude_ids=(),
     dependency_index=None,
@@ -330,8 +331,11 @@ def query(
     name and keeps tasks at least that urgent. ``scheduled``/``due``/``start``
     are date specs (see :func:`match_date`). ``week`` keeps tasks whose
     scheduled *or* due *or* start date falls in that week; ``unscheduled`` keeps
-    tasks with neither a scheduled nor a due date. ``grep`` is a case-insensitive
-    substring matched against the raw line. ``exclude_ids`` drops tasks by id.
+    tasks with neither a scheduled nor a due date. ``hide_future_start`` drops
+    tasks whose ``🛫`` start date is after ``today`` (not yet startable — mirrors
+    the weekly plan's ``starts on or before today`` gate); a task with no start
+    date is always kept. ``grep`` is a case-insensitive substring matched against
+    the raw line. ``exclude_ids`` drops tasks by id.
     """
     project = project[len("#p/"):] if isinstance(project, str) and project.startswith("#p/") else project
     effort = effort.lstrip("#") if isinstance(effort, str) else effort
@@ -376,6 +380,8 @@ def query(
         ):
             continue
         if unscheduled and (t.scheduled is not None or t.due is not None):
+            continue
+        if hide_future_start and t.start is not None and t.start > today:
             continue
         if needle is not None and needle not in t.raw.lower():
             continue
