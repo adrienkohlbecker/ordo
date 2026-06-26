@@ -134,10 +134,11 @@ def match_date(value: str | None, spec: str, today: str) -> bool:
 # text-in/data-out) makes the scanning rules unit-testable without touching disk.
 
 _EMBEDDED_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
-# A compact `YYYYMMDD` date, as used in some note-name prefixes
-# (`Misc/20251106-LLM Summary.md`). Bounded so it isn't a slice of a longer run
-# of digits; the captured parts are validated as a real date before use.
-_COMPACT_DATE_RE = re.compile(r"(?<!\d)(\d{4})(\d{2})(\d{2})(?!\d)")
+# A compact `YYYYMMDD` date, anchored to the start of the note name — the only
+# place this form is a deliberate date stamp (`Misc/20251106-LLM Summary.md`).
+# A bare 8-digit run elsewhere in a name is far more likely coincidental, so it
+# is not treated as a date; the captured parts are validated before use.
+_COMPACT_DATE_RE = re.compile(r"^(\d{4})(\d{2})(\d{2})(?!\d)")
 # Leading YAML frontmatter: from the opening `---` line to the first closing one.
 _FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.DOTALL)
 

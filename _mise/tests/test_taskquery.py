@@ -389,6 +389,12 @@ class CreatedInference(unittest.TestCase):
         self.assertIsNone(tq.created_from_filename("Daily/2026-13-40 x.md"))
         self.assertIsNone(tq.created_from_filename("Misc/123456789 thing.md"))
 
+    def test_filename_compact_only_as_prefix(self):
+        # A compact YYYYMMDD is a date stamp only at the start of the name; a bare
+        # 8-digit run mid-name is more likely coincidental and must not be read.
+        self.assertEqual(tq.created_from_filename("Misc/20260701.md"), "2026-07-01")
+        self.assertIsNone(tq.created_from_filename("Misc/Quote 20260701 Vendor.md"))
+
     def test_frontmatter_bare_date(self):
         self.assertEqual(
             tq.created_from_frontmatter("---\ncreated: 2026-06-14\ntags:\n  - x\n---\nbody"),
