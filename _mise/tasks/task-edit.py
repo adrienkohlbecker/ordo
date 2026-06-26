@@ -127,7 +127,7 @@
 #USAGE   flag "--undo" help="reopen to [ ], remove ❌" default=#false
 #USAGE }
 #USAGE cmd status {
-#USAGE   help "set an arbitrary status character"
+#USAGE   help "set a status by char or name"
 #USAGE   arg "[REF]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
 #USAGE   flag "--id" {
 #USAGE     help "target a task by 🆔 (repeatable)"
@@ -141,9 +141,9 @@
 #USAGE     arg "<YYYY-MM-DD>"
 #USAGE   }
 #USAGE   flag "--to" {
-#USAGE     help "status char, e.g. / for in-progress"
+#USAGE     help "status char or name (e.g. / or in-progress, ! or important)"
 #USAGE     required #true
-#USAGE     arg "<CHAR>"
+#USAGE     arg "<STATUS>"
 #USAGE   }
 #USAGE }
 # <<< end generated usage spec <<<
@@ -157,7 +157,7 @@ Subcommands:
     complete    mark done, stamp ✅ today      (--toggle, --undo)
     cancel      mark cancelled [-], stamp ❌    (--undo)
     supersede   mark duplicate  [>], stamp ❌    (--undo)   # the "mark duplicate" idiom
-    status      set an arbitrary status char    (--to CHAR, e.g. / for in-progress)
+    status      set a status by char or name    (--to / | in-progress | ! | important …)
 
 Targeting (every subcommand): positional refs ``<vault-path>:<line>`` and/or
 ``--id ABC`` (repeatable) and/or ``--stdin`` (read the first tab-column of each
@@ -248,9 +248,10 @@ def build_parser() -> argparse.ArgumentParser:
         add_targets(x)
         x.add_argument("--undo", action="store_true", help="reopen to [ ], remove ❌")
 
-    st = sub.add_parser("status", help="set an arbitrary status character")
+    st = sub.add_parser("status", help="set a status by char or name")
     add_targets(st)
-    st.add_argument("--to", required=True, metavar="CHAR", help="status char, e.g. / for in-progress")
+    st.add_argument("--to", required=True, metavar="STATUS",
+                    help="status char or name (e.g. / or in-progress, ! or important)")
 
     return p
 
@@ -307,7 +308,9 @@ def make_transform(args, today: str):
         return lambda line: taskline.apply_status(line, target=target, today=today)
 
     if args.cmd == "status":
-        return lambda line: taskline.apply_status(line, target=args.to, today=today)
+        symbol_names = {**taskquery.DEFAULT_STATUS_NAMES, **vaulttasks.load_status_names()}
+        char = taskquery.resolve_status_char(args.to, symbol_names)
+        return lambda line: taskline.apply_status(line, target=char, today=today)
 
     raise AssertionError(f"unhandled cmd {args.cmd!r}")
 
@@ -319,7 +322,9 @@ def main() -> None:
 
     try:
         transform = make_transform(args, today)
-    except UsageError as exc:
+    except (UsageError, ValueError) as exc:
+        # ValueError = an unknown `status --to` name; surface it as a clean
+        # message rather than a traceback.
         sys.exit(str(exc))
     stdin_lines = list(sys.stdin) if args.stdin else []
     expect_ids = stdin_expectations(stdin_lines)

@@ -262,6 +262,19 @@ class StateFilter(unittest.TestCase):
         got = tq.query(corpus, today=TODAY, state_match=tq.state_predicate(["important"]))
         self.assertEqual({t.id for t in got}, {"cccccc"})
 
+    def test_resolve_status_char_name_and_char(self):
+        self.assertEqual(tq.resolve_status_char("in-progress"), "/")
+        self.assertEqual(tq.resolve_status_char("important"), "!")
+        self.assertEqual(tq.resolve_status_char("done"), "x")
+        self.assertEqual(tq.resolve_status_char("/"), "/")  # a literal char passes through
+
+    def test_resolve_status_char_unknown_name_raises(self):
+        with self.assertRaises(ValueError):
+            tq.resolve_status_char("bogus")
+
+    def test_resolve_status_char_custom_names(self):
+        self.assertEqual(tq.resolve_status_char("waiting", {"waiting": "?"}), "?")
+
 
 class Sort(unittest.TestCase):
     def test_priority_desc(self):
@@ -398,11 +411,12 @@ class Dashboards(unittest.TestCase):
 class TaskToDict(unittest.TestCase):
     def test_keys_cover_all_fields(self):
         d = vaulttasks.task_to_dict(task("- [ ] x 🆔 aaaaaa"))
-        # every canonical field is present, including the computed booleans
+        # every canonical field is present, including the computed values
         for name in vaulttasks.TASK_FIELDS:
             self.assertIn(name, d)
         self.assertIn("done", d)
         self.assertIn("recurring", d)
+        self.assertIn("state", d)
 
     def test_values_match_dataclass(self):
         t = task("- [x] Pay #p/beta #t1 🔺 📅 2026-06-10 🆔 bbbbbb ✅ 2026-06-11")
@@ -413,7 +427,15 @@ class TaskToDict(unittest.TestCase):
         self.assertEqual(d["done_date"], "2026-06-11")
         self.assertTrue(d["done"])
         self.assertFalse(d["recurring"])
+        self.assertEqual(d["state"], "done")
         self.assertEqual(d["tags"], ["#p/beta", "#t1"])
+
+    def test_state_field_is_status_type_word(self):
+        taskline.configure_status_types(None)
+        self.assertEqual(task("- [/] x").state, "in-progress")
+        self.assertEqual(task("- [!] x").state, "todo")
+        self.assertEqual(task("- [>] x").state, "cancelled")
+        self.assertEqual(task("- [*] x").state, "non-task")
 
 
 class Validation(unittest.TestCase):

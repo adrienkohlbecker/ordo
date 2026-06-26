@@ -543,6 +543,14 @@ class Task:
     def recurring(self) -> bool:
         return self.recurrence is not None
 
+    @property
+    def state(self) -> str:
+        """Status *type* as a lowercase word (``todo``/``in-progress``/``done``/
+        ``cancelled``/``non-task``) — the semantic category of the checkbox,
+        paired with the raw ``status`` char (which keeps important/migrated/…
+        distinct within a type)."""
+        return status_type(self.status).lower().replace("_", "-")
+
 
 def parse(line: str, *, file: str | None = None, line_no: int | None = None) -> Task:
     """Parse one task line into a :class:`Task`. Raises if it is not a task line."""

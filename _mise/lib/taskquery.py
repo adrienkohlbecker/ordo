@@ -309,13 +309,19 @@ def _norm_priorities(priority) -> set[str]:
     return {p.lower() for p in priority}
 
 
-# Friendly names for the vault's non-core checkbox symbols, so `--state important`
-# resolves to `[!]` without the user memorising glyphs. The Tasks-plugin config can
-# extend/override these by status name (see vaulttasks.load_status_names); the type
-# words below always take precedence on a name clash.
+# Friendly names for the vault's checkbox symbols, so `--state important` resolves
+# to `[!]` and `te status --to in-progress` sets `[/]` without the user memorising
+# glyphs. The Tasks-plugin config can extend/override these by status name (see
+# vaulttasks.load_status_names). In :func:`state_predicate` the type words below
+# take precedence on a name clash (so `--state todo` matches the whole TODO type);
+# in :func:`resolve_status_char` these concrete per-symbol names are what's used.
 DEFAULT_STATUS_NAMES = {
-    "important": "!",
+    "todo": " ",
+    "in-progress": "/",
+    "done": "x",
+    "cancelled": "-",
     "migrated": ">",
+    "important": "!",
     "journal": "*",
     "event": "<",
 }
@@ -364,6 +370,29 @@ def state_predicate(states, symbol_names=None):
                 f"unknown status state: {raw!r} (expected one of {known}, or a single status char)"
             )
     return lambda c: any(chk(c) for chk in checks)
+
+
+def resolve_status_char(token: str, symbol_names=None) -> str:
+    """Resolve a status token to the single checkbox char used to *set* a status.
+
+    ``token`` is either a literal single character (returned unchanged, so
+    ``te status --to /`` still works) or a status name (``in-progress``,
+    ``important``, ``done``, …) looked up in ``symbol_names`` (defaults to
+    :data:`DEFAULT_STATUS_NAMES`). Unlike :func:`state_predicate` this must yield
+    exactly one symbol, so only the concrete per-symbol names resolve — a type
+    category spanning several symbols is not a valid name here. Raises
+    ``ValueError`` on an unknown name.
+    """
+    if len(token) == 1:
+        return token
+    names = DEFAULT_STATUS_NAMES if symbol_names is None else symbol_names
+    slug = token.strip().lower()
+    if slug in names:
+        return names[slug]
+    known = ", ".join(sorted(names))
+    raise ValueError(
+        f"unknown status name: {token!r} (expected one of {known}, or a single status char)"
+    )
 
 
 def query(

@@ -210,20 +210,21 @@ def load_active(status: str = "todo") -> list[taskline.Task]:
     return out
 
 
-# Canonical serialised field order — the Task dataclass fields plus the two
-# computed booleans. The single source of truth for both task_to_dict (--json)
-# and the tq --fields projection, so adding a Task field never needs a second
-# hand-maintained list.
-TASK_FIELDS = [f.name for f in dataclasses.fields(taskline.Task)] + ["done", "recurring"]
+# Canonical serialised field order — the Task dataclass fields plus the computed
+# values. The single source of truth for both task_to_dict (--json) and the tq
+# --fields projection, so adding a Task field never needs a second hand-maintained
+# list. ``state`` is the semantic status type (paired with the raw ``status`` char).
+TASK_FIELDS = [f.name for f in dataclasses.fields(taskline.Task)] + ["done", "recurring", "state"]
 
 
 def task_to_dict(task: taskline.Task) -> dict:
     """Serialise a Task to a JSON-friendly dict, derived from the dataclass.
 
     One canonical key per field (the raw line is ``raw``, not ``text``); plus the
-    computed ``done``/``recurring`` booleans.
+    computed ``done``/``recurring`` booleans and the ``state`` status-type word.
     """
     d = dataclasses.asdict(task)
     d["done"] = task.done
     d["recurring"] = task.recurring
+    d["state"] = task.state
     return d
