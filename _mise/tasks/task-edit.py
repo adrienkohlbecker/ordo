@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --quiet python
 #MISE description="Edit tasks: set metadata, complete, cancel, supersede, or set status — by ref or 🆔, single or batched"
 #MISE alias=["te"]
 # >>> generated usage spec — run `mise run gen-usage` after editing argparse >>>
@@ -327,7 +327,7 @@ def main() -> None:
         refs, id_expectations = taskedit.collect_targets_with_expectations(
             args.refs, args.ids, stdin_lines, _load_index
         )
-    except (taskedit.TargetError, vaulttasks.ObsidianError) as exc:
+    except (taskedit.TargetError, vaulttasks.VaultError) as exc:
         sys.exit(str(exc))
     expect_ids.update(id_expectations)
     multi = len(refs) > 1

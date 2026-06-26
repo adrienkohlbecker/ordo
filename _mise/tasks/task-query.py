@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --quiet python
 #MISE description="Query active vault tasks (filter/sort by project, priority, dates, week, id)"
 #MISE alias=["tq", "tasks", "at"]
 # >>> generated usage spec — run `mise run gen-usage` after editing argparse >>>
@@ -245,7 +245,7 @@ def main() -> None:
     today = (args.today or datetime.date.today()).isoformat()
     try:
         run(args, today)
-    except (vaulttasks.ObsidianError, ValueError) as exc:
+    except (vaulttasks.VaultError, ValueError) as exc:
         # ValueError surfaces a bad date/week spec (taskquery.query/sort_tasks) or
         # an unknown --fields name as a clean message, not a traceback. Note the
         # crash was data-dependent: query() only raises on a non-empty match set.

@@ -411,6 +411,56 @@ class CreatedInference(unittest.TestCase):
         self.assertIsNone(tq.created_from_frontmatter("no frontmatter here"))
 
 
+class NoteParsing(unittest.TestCase):
+    def test_parse_frontmatter_basic(self):
+        meta = tq.parse_frontmatter("---\ntags: [a, b]\nstatus: active\n---\nbody")
+        self.assertEqual(meta["status"], "active")
+        self.assertEqual(meta["tags"], ["a", "b"])
+
+    def test_parse_frontmatter_absent_or_bad(self):
+        self.assertEqual(tq.parse_frontmatter("no frontmatter"), {})
+        self.assertEqual(tq.parse_frontmatter("---\n- just a list\n---\n"), {})
+        self.assertEqual(tq.parse_frontmatter("---\nkey: [unclosed\n---\n"), {})
+
+    def test_frontmatter_tags_list_and_scalar(self):
+        self.assertEqual(tq.frontmatter_tags({"tags": ["#notasks", "#p/x"]}), ["notasks", "p/x"])
+        self.assertEqual(tq.frontmatter_tags({"tags": "#notasks"}), ["notasks"])
+        self.assertEqual(tq.frontmatter_tags({"tag": "a b"}), ["a", "b"])
+        self.assertEqual(tq.frontmatter_tags({}), [])
+        self.assertEqual(tq.frontmatter_tags({"tags": None}), [])
+
+    def test_frontmatter_created_types(self):
+        import datetime
+        self.assertEqual(tq.frontmatter_created({"created": datetime.date(2026, 6, 14)}), "2026-06-14")
+        self.assertEqual(
+            tq.frontmatter_created({"created": datetime.datetime(2026, 6, 14, 9, 30)}),
+            "2026-06-14",
+        )
+        self.assertEqual(tq.frontmatter_created({"created": "2026-06-14 09:30"}), "2026-06-14")
+        self.assertIsNone(tq.frontmatter_created({"created": None}))
+        self.assertIsNone(tq.frontmatter_created({}))
+
+    def test_iter_task_lines_numbers_and_strip(self):
+        text = "---\ntags: [x]\n---\n\n## H\n- [ ] root\n\t- [x] nested 🆔 aaaaaa  \n"
+        self.assertEqual(
+            tq.iter_task_lines(text),
+            [(6, "- [ ] root"), (7, "- [x] nested 🆔 aaaaaa")],
+        )
+
+    def test_iter_task_lines_skips_frontmatter_and_fences(self):
+        text = (
+            "---\n- [ ] not a task (frontmatter)\n---\n"
+            "- [ ] real\n"
+            "```tasks\n- [ ] inside fence\n```\n"
+            "~~~\n- [ ] inside tilde fence\n~~~\n"
+            "- [x] real two\n"
+        )
+        self.assertEqual(
+            [t[1] for t in tq.iter_task_lines(text)],
+            ["- [ ] real", "- [x] real two"],
+        )
+
+
 class VaultTasks(unittest.TestCase):
     def test_status_types_load_from_plugin_config(self):
         root = tempfile.mkdtemp()
@@ -420,11 +470,6 @@ class VaultTasks(unittest.TestCase):
             fh.write('{"statusSettings":{"coreStatuses":[{"symbol":"x","type":"DONE"}],'
                      '"customStatuses":[{"symbol":"!","type":"TODO"}]}}')
         self.assertEqual(vaulttasks.load_status_types(root)["!"], "TODO")
-
-    def test_malformed_tasks_json_is_obsidian_error(self):
-        with mock.patch.object(vaulttasks, "obsidian", side_effect=["not json"]):
-            with self.assertRaises(vaulttasks.ObsidianError):
-                vaulttasks.load_active()
 
 
 if __name__ == "__main__":

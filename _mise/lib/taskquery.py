@@ -26,6 +26,8 @@ import datetime as _dt
 import re
 from collections import OrderedDict
 
+import yaml
+
 import taskline
 
 # ---------------------------------------------------------------------------
@@ -123,15 +125,13 @@ def match_date(value: str | None, spec: str, today: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Created-date inference
+# Note parsing — frontmatter + task-line scanning (pure; operate on note text)
 # ---------------------------------------------------------------------------
 #
-# A task line rarely carries an explicit ➕ created date, so for sorting and
-# `--created` queries we infer one from where the task lives: the date embedded
-# in a dated note name (a daily note `Daily/2026-06-14 Sun.md`), else the note's
-# `created` frontmatter property. Both helpers are pure; the loader
-# (`vaulttasks.load_active`) reads the file and wires them onto each task whose
-# ➕ is absent, so an explicit ➕ always wins.
+# The loader (`vaulttasks.load_active`) reads each markdown note from disk and
+# leans on these to (a) read its YAML frontmatter — for the ``#notasks`` exclusion
+# and the ``created`` date — and (b) find its task lines. Keeping them here (pure,
+# text-in/data-out) makes the scanning rules unit-testable without touching disk.
 
 _EMBEDDED_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # A compact `YYYYMMDD` date, as used in some note-name prefixes
@@ -140,7 +140,6 @@ _EMBEDDED_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _COMPACT_DATE_RE = re.compile(r"(?<!\d)(\d{4})(\d{2})(\d{2})(?!\d)")
 # Leading YAML frontmatter: from the opening `---` line to the first closing one.
 _FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.DOTALL)
-_FM_CREATED_RE = re.compile(r"^created:[ \t]*(.+?)[ \t]*$", re.MULTILINE)
 
 
 def _valid_date(text: str | None) -> str | None:
@@ -152,6 +151,58 @@ def _valid_date(text: str | None) -> str | None:
             return None
         return text
     return None
+
+
+def parse_frontmatter(text: str) -> dict:
+    """Return a note's leading YAML frontmatter as a dict (``{}`` if absent/invalid).
+
+    Only the leading ``---``-fenced block is parsed. Malformed YAML or a non-
+    mapping document (e.g. a bare list) yields ``{}`` rather than raising, so one
+    bad note never breaks a vault-wide load.
+    """
+    m = _FRONTMATTER_RE.match(text)
+    if not m:
+        return {}
+    try:
+        data = yaml.safe_load(m.group(1))
+    except yaml.YAMLError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def frontmatter_tags(meta: dict) -> list[str]:
+    """Frontmatter ``tags`` (or ``tag``) as a list of bare strings (no leading ``#``).
+
+    Accepts the YAML list form (``tags: ["#notasks"]``) and a scalar/space- or
+    comma-separated string; anything else yields ``[]``. The leading ``#`` is
+    stripped so membership checks work regardless of how the tag was written.
+    """
+    raw = meta.get("tags", meta.get("tag"))
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        raw = re.split(r"[,\s]+", raw.strip())
+    if not isinstance(raw, list):
+        return []
+    return [str(t).lstrip("#") for t in raw if t not in (None, "")]
+
+
+def frontmatter_created(meta: dict) -> str | None:
+    """The note's ``created`` frontmatter property as ``YYYY-MM-DD``, or ``None``.
+
+    PyYAML decodes a bare ``created: 2026-06-14`` to a ``date`` and a datetime to
+    a ``datetime``; a quoted/odd value stays a string and the leading
+    ``YYYY-MM-DD`` is extracted. Absent/empty/unparseable yields ``None``.
+    """
+    val = meta.get("created")
+    if val is None:
+        return None
+    if isinstance(val, _dt.datetime):
+        return val.date().isoformat()
+    if isinstance(val, _dt.date):
+        return val.isoformat()
+    m = _EMBEDDED_DATE_RE.search(str(val))
+    return _valid_date(m.group(0)) if m else None
 
 
 def created_from_filename(path: str | None) -> str | None:
@@ -175,19 +226,43 @@ def created_from_filename(path: str | None) -> str | None:
 def created_from_frontmatter(text: str) -> str | None:
     """Infer a created date from a note's ``created`` frontmatter property, or ``None``.
 
-    ``text`` is the note's content (only the leading YAML frontmatter is read).
-    The value may be a bare date or a datetime (``2026-06-14 14:30``,
-    ``2026-06-14T14:30:00``, optionally quoted); the leading ``YYYY-MM-DD`` is
-    taken. An absent or empty ``created`` yields ``None``.
+    Thin wrapper over :func:`parse_frontmatter` + :func:`frontmatter_created`.
     """
-    fm = _FRONTMATTER_RE.match(text)
-    if not fm:
-        return None
-    cm = _FM_CREATED_RE.search(fm.group(1))
-    if not cm:
-        return None
-    m = _EMBEDDED_DATE_RE.search(cm.group(1))
-    return _valid_date(m.group(0)) if m else None
+    return frontmatter_created(parse_frontmatter(text))
+
+
+def iter_task_lines(text: str):
+    """Yield ``(line_no, stripped_line)`` for each task line in a note's ``text``.
+
+    ``line_no`` is 1-based over ``str.splitlines()`` so it matches the index
+    :func:`vault.edit_task_line` uses to rewrite the line. The text is stripped
+    of leading indentation and trailing whitespace, mirroring how the Obsidian
+    CLI reported task text. Lines inside the leading YAML frontmatter and inside
+    fenced code blocks (```` ``` ````/``~~~``) are skipped — the Tasks plugin
+    ignores those, and skipping them keeps documentation examples out of the set.
+    """
+    out = []
+    in_frontmatter = False
+    fence = None  # the ```/~~~ run that opened the current code block, or None
+    for line_no, line in enumerate(text.splitlines(), 1):
+        lead = line.lstrip()
+        if line_no == 1 and line.strip() == "---":
+            in_frontmatter = True
+            continue
+        if in_frontmatter:
+            if line.strip() == "---":
+                in_frontmatter = False
+            continue
+        if fence is None and (lead.startswith("```") or lead.startswith("~~~")):
+            fence = lead[0] * 3
+            continue
+        if fence is not None:
+            if lead.startswith(fence):
+                fence = None
+            continue
+        if taskline.is_task_line(line):
+            out.append((line_no, line.strip()))
+    return out
 
 
 # ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --quiet python
 #MISE description="Task maintenance: resolve ids, find duplicate ids, and check curated dashboards"
 #MISE alias=["tm"]
 # >>> generated usage spec — run `mise run gen-usage` after editing argparse >>>
@@ -121,7 +121,7 @@ def main() -> None:
             sys.exit(duplicate_ids())
         if args.check_dashboard:
             sys.exit(check_dashboard(args.check_dashboard))
-    except vaulttasks.ObsidianError as exc:
+    except vaulttasks.VaultError as exc:
         sys.exit(str(exc))
     raise AssertionError("unhandled maintenance mode")
 
