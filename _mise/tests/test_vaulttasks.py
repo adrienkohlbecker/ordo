@@ -16,6 +16,7 @@ from unittest import mock
 _DOT_MISE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_DOT_MISE, "lib"))
 
+import taskline  # noqa: E402
 import vaulttasks  # noqa: E402
 
 
@@ -58,16 +59,19 @@ class LoadActiveWalkTest(unittest.TestCase):
         ids = {t.id for t in _load(root)}
         self.assertEqual(ids, {"keep01"})
 
-    def test_status_partition_matches_blank_checkbox(self):
-        # todo == blank box only; done == anything non-blank (mirrors the old CLI).
+    def test_status_partition_by_type(self):
+        # todo == open/actionable (TODO + IN_PROGRESS, incl important [!]); done ==
+        # the closed complement (DONE, CANCELLED, NON_TASK).
+        taskline.configure_status_types(None)  # _load mocks out the reconfigure
         root = _vault({
             "Daily/x.md": "- [ ] todo 🆔 t00000\n- [/] prog 🆔 p00000\n"
-                          "- [x] done 🆔 d00000\n- [-] canc 🆔 c00000\n",
+                          "- [!] imp 🆔 i00000\n- [x] done 🆔 d00000\n"
+                          "- [-] canc 🆔 c00000\n- [*] jrnl 🆔 j00000\n",
         })
-        self.assertEqual({t.id for t in _load(root, "todo")}, {"t00000"})
-        self.assertEqual({t.id for t in _load(root, "done")}, {"p00000", "d00000", "c00000"})
+        self.assertEqual({t.id for t in _load(root, "todo")}, {"t00000", "p00000", "i00000"})
+        self.assertEqual({t.id for t in _load(root, "done")}, {"d00000", "c00000", "j00000"})
         self.assertEqual({t.id for t in _load(root, "all")},
-                         {"t00000", "p00000", "d00000", "c00000"})
+                         {"t00000", "p00000", "i00000", "d00000", "c00000", "j00000"})
 
     def test_nfc_path_normalization(self):
         # Build the dir name in NFD (decomposed é); the loader must report NFC.

@@ -137,15 +137,15 @@ def iter_markdown_files(root: str):
                 yield relpath, abspath
 
 
-# The Obsidian CLI's todo/done split is a raw checkbox-emptiness test (todo iff
-# the box is a blank space), *not* the Tasks-plugin done-type. We mirror that so
-# `tq --status …` returns exactly the set it always did. (`Task.done`, used by
-# `query(done=…)` and the `done` field, still reflects the plugin status type.)
+# The load scope splits on the Tasks-plugin status *type*, not raw checkbox
+# emptiness: `todo` is the actionable/open set (TODO + IN_PROGRESS, so an
+# in-progress `[/]` or important `[!]` task stays visible after you start it),
+# and `done` is its complement (DONE, CANCELLED, NON_TASK). `all` keeps both.
 def _status_matches(status_char: str, want: str) -> bool:
     if want == "all":
         return True
-    is_todo = status_char == " "
-    return is_todo if want == "todo" else not is_todo
+    is_open = taskline.is_open_status(status_char)
+    return is_open if want == "todo" else not is_open
 
 
 def load_active(status: str = "todo") -> list[taskline.Task]:
