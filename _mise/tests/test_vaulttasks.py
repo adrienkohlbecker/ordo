@@ -4,6 +4,7 @@ loads active tasks by reading the vault's markdown directly.
 Run with `mise run test`, or `python3 -m unittest` from the project root.
 """
 
+import json
 import os
 import sys
 import tempfile
@@ -162,6 +163,33 @@ class CreatedInferenceLoadTest(unittest.TestCase):
         })
         by_id = {t.id: t for t in _load(root)}
         self.assertEqual(by_id["aaaaaa"].created, "2026-01-05")
+
+
+class StatusConfigTest(unittest.TestCase):
+    """Reading the Tasks-plugin status definitions (symbol↔type, name→symbol)."""
+
+    CONFIG = json.dumps({
+        "statusSettings": {
+            "coreStatuses": [{"symbol": " ", "type": "TODO", "name": "Todo"}],
+            "customStatuses": [
+                {"symbol": "/", "type": "IN_PROGRESS", "name": "In Progress"},
+                {"symbol": "!", "type": "TODO", "name": "important"},
+            ],
+        }
+    })
+
+    def test_load_status_names_slugifies(self):
+        root = _vault({"_": "x"})  # any non-config file so the dir exists
+        os.makedirs(os.path.join(root, ".obsidian", "plugins", "obsidian-tasks-plugin"))
+        with open(os.path.join(root, vaulttasks.TASKS_PLUGIN_CONFIG), "w") as fh:
+            fh.write(self.CONFIG)
+        names = vaulttasks.load_status_names(root)
+        self.assertEqual(names["in-progress"], "/")
+        self.assertEqual(names["important"], "!")
+        self.assertEqual(names["todo"], " ")
+
+    def test_load_status_names_absent_is_empty(self):
+        self.assertEqual(vaulttasks.load_status_names(tempfile.mkdtemp()), {})
 
 
 if __name__ == "__main__":

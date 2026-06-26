@@ -309,11 +309,69 @@ def _norm_priorities(priority) -> set[str]:
     return {p.lower() for p in priority}
 
 
+# Friendly names for the vault's non-core checkbox symbols, so `--state important`
+# resolves to `[!]` without the user memorising glyphs. The Tasks-plugin config can
+# extend/override these by status name (see vaulttasks.load_status_names); the type
+# words below always take precedence on a name clash.
+DEFAULT_STATUS_NAMES = {
+    "important": "!",
+    "migrated": ">",
+    "journal": "*",
+    "event": "<",
+}
+
+# State words resolved by Tasks-plugin status *type* (vault-independent): each maps
+# a checkbox char to a bool. `open` is the actionable set (TODO + IN_PROGRESS), the
+# complement of done/cancelled/non-task.
+_STATE_TYPE_WORDS = {
+    "open": taskline.is_open_status,
+    "todo": lambda c: taskline.status_type(c) == "TODO",
+    "in-progress": lambda c: taskline.status_type(c) == "IN_PROGRESS",
+    "done": lambda c: taskline.status_type(c) == "DONE",
+    "cancelled": lambda c: taskline.status_type(c) == "CANCELLED",
+    "non-task": lambda c: taskline.status_type(c) == "NON_TASK",
+}
+
+
+def state_predicate(states, symbol_names=None):
+    """Build a ``fn(status_char) -> bool`` matching ANY of the given state tokens.
+
+    Each token (case-insensitive for words) is one of: a status-*type* word
+    (``open``/``todo``/``in-progress``/``done``/``cancelled``/``non-task``), a
+    named status symbol (``important``/``migrated``/``journal``/``event``, plus
+    anything in ``symbol_names``), or a literal single status character (``/``,
+    ``!``, …). Type words win over names on a clash. Raises ``ValueError`` on an
+    unknown token. ``symbol_names`` maps a slugified status name to its symbol and
+    defaults to :data:`DEFAULT_STATUS_NAMES`.
+
+    The returned predicate reads ``taskline.status_type`` lazily, so configure the
+    vault's status types (``vaulttasks.configure_taskline_statuses``) before using
+    it if the defaults don't match.
+    """
+    names = DEFAULT_STATUS_NAMES if symbol_names is None else symbol_names
+    checks = []
+    for raw in states:
+        token = raw.strip().lower()
+        if token in _STATE_TYPE_WORDS:
+            checks.append(_STATE_TYPE_WORDS[token])
+        elif token in names:
+            checks.append(lambda c, sym=names[token]: c == sym)
+        elif len(raw) == 1:  # a literal status char (case preserved, e.g. x/X)
+            checks.append(lambda c, ch=raw: c == ch)
+        else:
+            known = ", ".join(sorted(set(_STATE_TYPE_WORDS) | set(names)))
+            raise ValueError(
+                f"unknown status state: {raw!r} (expected one of {known}, or a single status char)"
+            )
+    return lambda c: any(chk(c) for chk in checks)
+
+
 def query(
     tasks,
     *,
     today: str,
     done: bool | None = None,
+    state_match=None,
     project=None,
     tags=(),
     priority=None,
@@ -334,7 +392,9 @@ def query(
 ):
     """Return the subset of ``tasks`` matching every supplied criterion.
 
-    ``None`` arguments are ignored. ``project``/``effort`` match the bare value
+    ``None`` arguments are ignored. ``state_match`` is a ``fn(status_char)->bool``
+    (see :func:`state_predicate`) keeping only tasks whose checkbox status matches.
+    ``project``/``effort`` match the bare value
     (``"alpha"``, ``"t2"``). ``tags`` is an iterable that must *all* be present.
     ``priority`` is a name or iterable of names; ``min_priority`` is a single
     name and keeps tasks at least that urgent. ``scheduled``/``due``/``start``
@@ -359,6 +419,8 @@ def query(
     out = []
     for t in tasks:
         if done is not None and t.done != done:
+            continue
+        if state_match is not None and not state_match(t.status):
             continue
         if project is not None and t.project != project:
             continue

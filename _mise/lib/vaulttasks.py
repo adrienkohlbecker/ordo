@@ -36,6 +36,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import re
 import unicodedata
 
 import taskline
@@ -65,25 +66,49 @@ def _project_root() -> str:
     return os.environ.get("MISE_PROJECT_ROOT") or os.getcwd()
 
 
-def load_status_types(root: str | None = None) -> dict[str, str]:
-    """Return checkbox symbol -> Tasks status type from the plugin config."""
+def _status_entries(root: str | None = None) -> list[dict]:
+    """The Tasks plugin's status definitions (core + custom), or ``[]`` if absent.
+
+    A single source for both the symbol→type and name→symbol views below; a
+    missing or malformed ``data.json`` yields ``[]`` so the callers fall back to
+    taskline's built-in defaults rather than raising.
+    """
     path = os.path.join(root or _project_root(), TASKS_PLUGIN_CONFIG)
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
     except (FileNotFoundError, json.JSONDecodeError, OSError):
-        return {}
+        return []
     settings = data.get("statusSettings", {})
-    statuses = [
-        *settings.get("coreStatuses", []),
-        *settings.get("customStatuses", []),
-    ]
+    return [*settings.get("coreStatuses", []), *settings.get("customStatuses", [])]
+
+
+def load_status_types(root: str | None = None) -> dict[str, str]:
+    """Return checkbox symbol -> Tasks status type from the plugin config."""
     out: dict[str, str] = {}
-    for status in statuses:
+    for status in _status_entries(root):
         symbol = status.get("symbol")
         typ = status.get("type")
         if isinstance(symbol, str) and len(symbol) == 1 and isinstance(typ, str):
             out[symbol] = typ
+    return out
+
+
+def load_status_names(root: str | None = None) -> dict[str, str]:
+    """Return slugified status name -> checkbox symbol from the plugin config.
+
+    Lets ``tq --state <name>`` address a status by its human name (``important``,
+    ``migrated``, …). Names are lower-cased with internal whitespace collapsed to
+    a single hyphen (``"In Progress"`` -> ``in-progress``); later definitions win.
+    Empty when the config is absent — callers merge it over
+    :data:`taskquery.DEFAULT_STATUS_NAMES`.
+    """
+    out: dict[str, str] = {}
+    for status in _status_entries(root):
+        symbol = status.get("symbol")
+        name = status.get("name")
+        if isinstance(symbol, str) and len(symbol) == 1 and isinstance(name, str) and name.strip():
+            out[re.sub(r"\s+", "-", name.strip().lower())] = symbol
     return out
 
 

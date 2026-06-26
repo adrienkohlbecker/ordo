@@ -215,6 +215,54 @@ class Query(unittest.TestCase):
         self.assertEqual({t.id for t in got}, {"aaaaaa", "dddddd"})
 
 
+class StateFilter(unittest.TestCase):
+    def setUp(self):
+        taskline.configure_status_types(None)  # built-in defaults match the vault
+
+    def test_type_word(self):
+        pred = tq.state_predicate(["in-progress"])
+        self.assertTrue(pred("/"))
+        self.assertFalse(pred(" "))
+
+    def test_open_is_actionable_set(self):
+        pred = tq.state_predicate(["open"])
+        self.assertEqual([c for c in " /!x->*<" if pred(c)], [" ", "/", "!"])
+
+    def test_named_symbol(self):
+        self.assertTrue(tq.state_predicate(["important"])("!"))
+        self.assertFalse(tq.state_predicate(["important"])(" "))
+
+    def test_cancelled_type_covers_migrated(self):
+        pred = tq.state_predicate(["cancelled"])
+        self.assertTrue(pred("-"))
+        self.assertTrue(pred(">"))  # migrated is CANCELLED type
+
+    def test_raw_char_preserves_case(self):
+        pred = tq.state_predicate(["X"])
+        self.assertTrue(pred("X"))
+        self.assertFalse(pred("x"))
+
+    def test_multiple_states_or(self):
+        pred = tq.state_predicate(["in-progress", "important"])
+        self.assertEqual([c for c in " /!x" if pred(c)], ["/", "!"])
+
+    def test_unknown_token_raises(self):
+        with self.assertRaises(ValueError):
+            tq.state_predicate(["bogus"])
+
+    def test_custom_symbol_names_override(self):
+        pred = tq.state_predicate(["waiting"], symbol_names={"waiting": "?"})
+        self.assertTrue(pred("?"))
+
+    def test_query_integration(self):
+        corpus = [task("- [/] prog 🆔 aaaaaa"), task("- [ ] todo 🆔 bbbbbb"),
+                  task("- [!] imp 🆔 cccccc"), task("- [x] done 🆔 dddddd")]
+        got = tq.query(corpus, today=TODAY, state_match=tq.state_predicate(["open"]))
+        self.assertEqual({t.id for t in got}, {"aaaaaa", "bbbbbb", "cccccc"})
+        got = tq.query(corpus, today=TODAY, state_match=tq.state_predicate(["important"]))
+        self.assertEqual({t.id for t in got}, {"cccccc"})
+
+
 class Sort(unittest.TestCase):
     def test_priority_desc(self):
         got = tq.sort_tasks(CORPUS, ["-priority"])

@@ -3,8 +3,7 @@
 #MISE alias=["tq", "tasks", "at"]
 # >>> generated usage spec — run `mise run gen-usage` after editing argparse >>>
 #USAGE flag "--status" {
-#USAGE   help "task state to load (default: todo). Modes below force 'all'."
-#USAGE   default "todo"
+#USAGE   help "checkbox-emptiness load scope: todo (blank box, default), done (non-blank), all. --state widens this to all."
 #USAGE   arg "<status>" {
 #USAGE     choices "todo" "done" "all"
 #USAGE   }
@@ -44,6 +43,11 @@
 #USAGE flag "--recurring" help="only recurring (--no-recurring for non-recurring)" negate="--no-recurring"
 #USAGE flag "--blocked" help="only #blocked / dependency-blocked (--no-blocked to exclude)" negate="--no-blocked"
 #USAGE flag "--has-id" help="only tasks with (--no-has-id: without) a 🆔" negate="--no-has-id"
+#USAGE flag "--state" {
+#USAGE   help "filter by task state (repeatable; OR): a status-type word (open|todo|in-progress|done|cancelled|non-task), a named status (important|migrated|journal|event), or a raw status char. Loads all states unless --status is given."
+#USAGE   var #true
+#USAGE   arg "<STATE>"
+#USAGE }
 #USAGE flag "--scheduled" {
 #USAGE   help "⏳ date: none|any|overdue|today|WEEK|DATE|lo:hi"
 #USAGE   arg "<SPEC>"
@@ -86,6 +90,7 @@
 #USAGE complete "TAG" run="mise -q run tq -- --status all --fields tags --no-header 2>/dev/null | awk -F, '{for (i=1; i<=NF; i++) if (length($i)) print $i}' | sort -u"
 #USAGE complete "A,B,C" run="printf '%s\\n' ref raw status description tags project effort priority priority_rank start scheduled due created cancelled done_date recurrence id on_completion depends block_ref file line done recurring"
 #USAGE complete "KEYS" run="printf '%s\\n' priority -priority due -due scheduled -scheduled start -start created -created cancelled -cancelled project -project effort -effort file -file line -line description -description id -id"
+#USAGE complete "STATE" run="printf '%s\\n' open todo in-progress done cancelled non-task event important journal migrated"
 # <<< end generated usage spec <<<
 """Rich querying over the vault's active tasks — the everyday task-query interface.
 
@@ -104,6 +109,8 @@ Examples (via mise):
     mise run tq -- --due overdue --sort due
     mise run tq -- --week next                 # scheduled/due/start fall in next week
     mise run tq -- --unscheduled --project beta
+    mise run tq -- --state in-progress         # tasks marked [/]
+    mise run tq -- --state open                # actionable: [ ], [/], [!]
     mise run tq -- --grep draft --fields ref,due,priority,description
 """
 
@@ -128,6 +135,12 @@ import vaulttasks  # noqa: E402
 # ``ref`` (file:line). Derived from vaulttasks.TASK_FIELDS so the single source of
 # truth is the Task dataclass — no parallel hand-maintained list to drift.
 FIELDS = ["ref", *vaulttasks.TASK_FIELDS]
+# --state vocabulary surfaced in help/completion: the status-type words plus the
+# named symbols (a raw status char is also accepted but isn't worth completing).
+STATE_WORDS = (
+    "open", "todo", "in-progress", "done", "cancelled", "non-task",
+    *sorted(taskquery.DEFAULT_STATUS_NAMES),
+)
 SORT_KEYS = (
     "priority", "-priority", "due", "-due", "scheduled", "-scheduled",
     "start", "-start", "created", "-created", "cancelled", "-cancelled",
@@ -164,8 +177,9 @@ def build_parser() -> argparse.ArgumentParser:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("--status", choices=("todo", "done", "all"), default="todo",
-                   help="task state to load (default: todo). Modes below force 'all'.")
+    p.add_argument("--status", choices=("todo", "done", "all"), default=None,
+                   help="checkbox-emptiness load scope: todo (blank box, default), "
+                        "done (non-blank), all. --state widens this to all.")
     p.add_argument("--today", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat,
                    help="override today's date (testing)")
 
@@ -186,6 +200,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="only #blocked / dependency-blocked (--no-blocked to exclude)")
     f.add_argument("--has-id", action=argparse.BooleanOptionalAction, default=None,
                    help="only tasks with (--no-has-id: without) a 🆔")
+    f.add_argument("--state", action="append", default=[], metavar="STATE",
+                   help="filter by task state (repeatable; OR): a status-type word "
+                        "(open|todo|in-progress|done|cancelled|non-task), a named "
+                        "status (important|migrated|journal|event), or a raw status "
+                        "char. Loads all states unless --status is given.")
     f.add_argument("--scheduled", metavar="SPEC", help="⏳ date: none|any|overdue|today|WEEK|DATE|lo:hi")
     f.add_argument("--due", metavar="SPEC", help="📅 date spec (see --scheduled)")
     f.add_argument("--start", metavar="SPEC", help="🛫 date spec (see --scheduled)")
@@ -214,6 +233,7 @@ def build_parser() -> argparse.ArgumentParser:
         ('TAG', "run=\"mise -q run tq -- --status all --fields tags --no-header 2>/dev/null | awk -F, '{for (i=1; i<=NF; i++) if (length($i)) print $i}' | sort -u\""),
         ('A,B,C', usage_printf(FIELDS)),
         ('KEYS', usage_printf(SORT_KEYS)),
+        ('STATE', usage_printf(STATE_WORDS)),
     ]
     return p
 
@@ -261,14 +281,24 @@ def run(args, today: str) -> None:
         taskquery.validate_date_spec(spec, today)
     taskquery.validate_week_spec(args.week, today)
 
-    tasks = vaulttasks.load_active(args.status)
+    # --status is the load scope; --state widens it to all (so in-progress,
+    # cancelled, etc. are reachable) unless --status was given explicitly. Resolve
+    # --state to a predicate up front so an unknown token errors before the walk.
+    state_match = None
+    if args.state:
+        symbol_names = {**taskquery.DEFAULT_STATUS_NAMES, **vaulttasks.load_status_names()}
+        state_match = taskquery.state_predicate(args.state, symbol_names)
+    load_status = args.status or ("all" if args.state else "todo")
+
+    tasks = vaulttasks.load_active(load_status)
     dependency_index = None
     if args.blocked is not None:
-        all_tasks = tasks if args.status == "all" else vaulttasks.load_active("all")
+        all_tasks = tasks if load_status == "all" else vaulttasks.load_active("all")
         dependency_index = taskquery.index_by_id(all_tasks)
     tasks = taskquery.query(
         tasks,
         today=today,
+        state_match=state_match,
         project=args.project,
         tags=args.tag,
         priority=args.priority or None,
