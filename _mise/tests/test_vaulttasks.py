@@ -83,6 +83,43 @@ class LoadActiveWalkTest(unittest.TestCase):
             with self.assertRaises(vaulttasks.VaultError):
                 vaulttasks.load_active("all")
 
+    def test_unreadable_note_raises_vaulterror(self):
+        # A read failure other than a mid-walk deletion would silently drop tasks
+        # and corrupt id/dashboard lookups, so it must fail loudly.
+        root = _vault({"Daily/x.md": "- [ ] one 🆔 aaaaaa\n"})
+        real_open = open
+
+        def boom(path, *a, **k):
+            if str(path).endswith("x.md"):
+                raise PermissionError(13, "Permission denied")
+            return real_open(path, *a, **k)
+
+        with mock.patch.object(vaulttasks, "configure_taskline_statuses"), \
+                mock.patch.object(vaulttasks, "_project_root", return_value=root), \
+                mock.patch("builtins.open", side_effect=boom):
+            with self.assertRaises(vaulttasks.VaultError):
+                vaulttasks.load_active("all")
+
+    def test_deleted_note_mid_walk_is_skipped(self):
+        # FileNotFoundError (the note vanished between walk and read) is benign:
+        # it contributes no tasks but doesn't abort the whole load.
+        root = _vault({
+            "Daily/x.md": "- [ ] keep 🆔 keep01\n",
+            "Daily/gone.md": "- [ ] vanished 🆔 drop01\n",
+        })
+        real_open = open
+
+        def vanish(path, *a, **k):
+            if str(path).endswith("gone.md"):
+                raise FileNotFoundError(2, "No such file")
+            return real_open(path, *a, **k)
+
+        with mock.patch.object(vaulttasks, "configure_taskline_statuses"), \
+                mock.patch.object(vaulttasks, "_project_root", return_value=root), \
+                mock.patch("builtins.open", side_effect=vanish):
+            ids = {t.id for t in vaulttasks.load_active("all")}
+        self.assertEqual(ids, {"keep01"})
+
 
 class CreatedInferenceLoadTest(unittest.TestCase):
     """load_active fills a missing ➕ created date from the note (name/frontmatter)."""

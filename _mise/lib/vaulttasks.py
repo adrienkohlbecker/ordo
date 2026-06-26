@@ -150,10 +150,15 @@ def load_active(status: str = "todo") -> list[taskline.Task]:
         try:
             with open(abspath, encoding="utf-8") as fh:
                 text = fh.read()
-        except OSError:
-            # A note that vanished mid-walk or can't be read contributes no
-            # tasks; it isn't fatal to the whole load.
+        except FileNotFoundError:
+            # Raced with a deletion between the walk and the read; the note is
+            # simply gone, so it legitimately contributes no tasks. Any *other*
+            # read failure (permissions, an undownloaded cloud sync file) would
+            # silently drop real tasks and corrupt id/dashboard lookups, so
+            # fail loudly rather than undercount.
             continue
+        except OSError as exc:
+            raise VaultError(f"could not read note {relpath!r}: {exc}") from exc
         meta = taskquery.parse_frontmatter(text)
         if notasks_tag in taskquery.frontmatter_tags(meta):
             continue
