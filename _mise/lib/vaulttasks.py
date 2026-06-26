@@ -129,9 +129,9 @@ def load_active(status: str = "todo") -> list[taskline.Task]:
     ``status`` is ``"todo"`` (default), ``"done"``, or ``"all"`` (see
     :func:`_status_matches`). Each task's ``file`` is the NFC vault-relative path
     and ``line`` is its 1-based line number. A task without an explicit ``➕``
-    created date has one inferred from its note — a date in the file name, else
-    the note's ``created`` frontmatter (read here for free alongside the
-    ``#notasks`` check).
+    created date has one inferred — for a recurring task, from its ``🛫`` start
+    date; otherwise from its note (a date in the file name, else the note's
+    ``created`` frontmatter, read here for free alongside the ``#notasks`` check).
 
     Raises :class:`VaultError` if no markdown notes are found at all, which means
     the resolved root is wrong — failing loudly beats silently returning zero
@@ -168,7 +168,14 @@ def load_active(status: str = "todo") -> list[taskline.Task]:
             if not _status_matches(task.status, status):
                 continue
             if task.created is None:
-                task.created = inferred_created
+                # A recurring task's 🛫 start anchors when the series began — a
+                # better "created" signal than the note it lives in (recurring
+                # tasks sit in undated project notes, where the note-level
+                # inference is usually blank anyway). Others fall back to the note.
+                if task.recurring and task.start is not None:
+                    task.created = task.start
+                else:
+                    task.created = inferred_created
             out.append(task)
 
     if not seen_any_note:

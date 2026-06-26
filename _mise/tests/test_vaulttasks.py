@@ -139,6 +139,30 @@ class CreatedInferenceLoadTest(unittest.TestCase):
         self.assertEqual(by_id["cccccc"].created, "2024-01-01")  # explicit ➕ is left untouched
         self.assertIsNone(by_id["dddddd"].created)               # nothing to infer
 
+    def test_recurring_created_from_start(self):
+        root = _vault({
+            # Undated project note, no created frontmatter: note inference is blank,
+            # so a recurring task draws its created date from its 🛫 start instead.
+            "Projects/Example.md": (
+                "- [ ] review the queue 🔁 every week 🛫 2025-03-01 🆔 aaaaaa\n"
+                "- [ ] one-off, no start 🆔 bbbbbb\n"
+                "- [ ] non-recurring with start 🛫 2025-03-01 🆔 cccccc\n"
+            ),
+        })
+        by_id = {t.id: t for t in _load(root)}
+        self.assertEqual(by_id["aaaaaa"].created, "2025-03-01")  # recurring → from 🛫
+        self.assertIsNone(by_id["bbbbbb"].created)               # nothing to infer
+        self.assertIsNone(by_id["cccccc"].created)               # start only helps recurring
+
+    def test_recurring_start_overrides_note_inference(self):
+        # A recurring task in a dated daily note: its own 🛫 start wins over the
+        # note's date, as the start anchors the series.
+        root = _vault({
+            "Daily/2026-06-14 Sun.md": "- [ ] weekly 🔁 every week 🛫 2026-01-05 🆔 aaaaaa\n",
+        })
+        by_id = {t.id: t for t in _load(root)}
+        self.assertEqual(by_id["aaaaaa"].created, "2026-01-05")
+
 
 if __name__ == "__main__":
     unittest.main()
