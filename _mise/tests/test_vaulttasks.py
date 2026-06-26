@@ -4,8 +4,10 @@ that must not mistake a transient empty CLI response for an empty vault.
 Run with `mise run test`, or `python3 -m unittest` from the project root.
 """
 
+import json
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -62,6 +64,32 @@ class LoadActiveEmptyLoadTest(unittest.TestCase):
                 mock.patch.object(vaulttasks, "configure_taskline_statuses"), \
                 mock.patch.object(vaulttasks, "notasks_files", return_value=set()):
             self.assertEqual(vaulttasks.load_active("all"), [])
+
+
+class CreatedInferenceLoadTest(unittest.TestCase):
+    """load_active fills a missing ➕ created date from the note (name/frontmatter)."""
+
+    def test_infers_created_from_name_and_frontmatter(self):
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "Projects"))
+        with open(os.path.join(root, "Projects", "Sample.md"), "w", encoding="utf-8") as fh:
+            fh.write("---\ncreated: 2025-01-02 09:00\n---\nbody\n")
+        rows = json.dumps([
+            {"file": "Daily/2026-06-14 Sun.md", "line": 1, "text": "- [ ] from daily 🆔 aaaaaa"},
+            {"file": "Projects/Sample.md", "line": 2, "text": "- [ ] from project 🆔 bbbbbb"},
+            {"file": "Daily/2026-06-14 Sun.md", "line": 3,
+             "text": "- [ ] explicit ➕ 2024-01-01 🆔 cccccc"},
+            {"file": "Projects/NoFm.md", "line": 4, "text": "- [ ] nothing to infer 🆔 dddddd"},
+        ])
+        with mock.patch.object(vaulttasks, "obsidian_read", return_value=rows), \
+                mock.patch.object(vaulttasks, "configure_taskline_statuses"), \
+                mock.patch.object(vaulttasks, "notasks_files", return_value=set()), \
+                mock.patch.object(vaulttasks, "_project_root", return_value=root):
+            by_id = {t.id: t for t in vaulttasks.load_active("all")}
+        self.assertEqual(by_id["aaaaaa"].created, "2026-06-14")  # from the dated file name
+        self.assertEqual(by_id["bbbbbb"].created, "2025-01-02")  # from the note frontmatter
+        self.assertEqual(by_id["cccccc"].created, "2024-01-01")  # explicit ➕ is left untouched
+        self.assertIsNone(by_id["dddddd"].created)               # no name date, unreadable note
 
 
 if __name__ == "__main__":

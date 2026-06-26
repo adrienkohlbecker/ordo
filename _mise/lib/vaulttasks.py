@@ -39,6 +39,7 @@ import sys
 import time
 
 import taskline
+import taskquery
 
 # The CLI ships inside the app bundle; allow an override for portability/tests.
 OBSIDIAN_BIN = (
@@ -166,12 +167,30 @@ def is_active(path: str, skip: set[str]) -> bool:
     return path not in skip
 
 
+def _note_text(path: str, root: str) -> str:
+    """Read a vault note from disk, returning ``""`` if it can't be read.
+
+    Used only to read a note's leading frontmatter for created-date inference;
+    an unreadable note simply yields no inferred date. Reading from disk (rather
+    than spawning the Obsidian CLI per file) keeps the loader cheap — the value
+    inferred, a `created` property, is effectively immutable once written.
+    """
+    try:
+        with open(os.path.join(root, path), encoding="utf-8") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
 def load_active(status: str = "todo") -> list[taskline.Task]:
     """Return active tasks as parsed :class:`taskline.Task` records.
 
     ``status`` is ``"todo"`` (incomplete, default), ``"done"``, or ``"all"``.
-    Each task's ``file`` and ``line`` are populated from the Obsidian CLI. Lines
-    the parser rejects (should not happen for real tasks) are skipped.
+    Each task's ``file`` and ``line`` are populated from the Obsidian CLI. A task
+    without an explicit ``➕`` created date has one inferred from its note (a date
+    in the file name, else the note's ``created`` frontmatter; see
+    :func:`taskquery.created_from_filename` / :func:`taskquery.created_from_frontmatter`).
+    Lines the parser rejects (should not happen for real tasks) are skipped.
     """
     args = ["tasks", "format=json"]
     if status in ("todo", "done"):
@@ -184,6 +203,19 @@ def load_active(status: str = "todo") -> list[taskline.Task]:
         preview = raw[:200].replace("\n", "\\n")
         raise ObsidianError(f"obsidian tasks returned malformed JSON: {preview!r}") from exc
     skip = notasks_files()
+    root = _project_root()
+
+    # Cache the frontmatter-derived date per note so a file is read at most once,
+    # and only when its name carries no date (the common daily-note case is free).
+    fm_created: dict[str, str | None] = {}
+
+    def infer_created(path: str) -> str | None:
+        from_name = taskquery.created_from_filename(path)
+        if from_name is not None:
+            return from_name
+        if path not in fm_created:
+            fm_created[path] = taskquery.created_from_frontmatter(_note_text(path, root))
+        return fm_created[path]
 
     out: list[taskline.Task] = []
     for row in rows:
@@ -198,13 +230,14 @@ def load_active(status: str = "todo") -> list[taskline.Task]:
             print(f"warning: skipping unparseable active line {path}:{line_no}: {text!r}",
                   file=sys.stderr)
             continue
-        out.append(
-            taskline.parse(
-                text,
-                file=path,
-                line_no=int(line_no) if line_no is not None else None,
-            )
+        task = taskline.parse(
+            text,
+            file=path,
+            line_no=int(line_no) if line_no is not None else None,
         )
+        if task.created is None:
+            task.created = infer_created(path)
+        out.append(task)
     return out
 
 

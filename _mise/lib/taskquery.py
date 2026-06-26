@@ -123,6 +123,74 @@ def match_date(value: str | None, spec: str, today: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Created-date inference
+# ---------------------------------------------------------------------------
+#
+# A task line rarely carries an explicit ➕ created date, so for sorting and
+# `--created` queries we infer one from where the task lives: the date embedded
+# in a dated note name (a daily note `Daily/2026-06-14 Sun.md`), else the note's
+# `created` frontmatter property. Both helpers are pure; the loader
+# (`vaulttasks.load_active`) reads the file and wires them onto each task whose
+# ➕ is absent, so an explicit ➕ always wins.
+
+_EMBEDDED_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# A compact `YYYYMMDD` date, as used in some note-name prefixes
+# (`Misc/20251106-LLM Summary.md`). Bounded so it isn't a slice of a longer run
+# of digits; the captured parts are validated as a real date before use.
+_COMPACT_DATE_RE = re.compile(r"(?<!\d)(\d{4})(\d{2})(\d{2})(?!\d)")
+# Leading YAML frontmatter: from the opening `---` line to the first closing one.
+_FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.DOTALL)
+_FM_CREATED_RE = re.compile(r"^created:[ \t]*(.+?)[ \t]*$", re.MULTILINE)
+
+
+def _valid_date(text: str | None) -> str | None:
+    """Return ``text`` if it is a real ``YYYY-MM-DD`` calendar date, else ``None``."""
+    if text and _DATE_RE.match(text):
+        try:
+            _to_date(text)
+        except ValueError:
+            return None
+        return text
+    return None
+
+
+def created_from_filename(path: str | None) -> str | None:
+    """Infer a created date from a date embedded in a path's basename, or ``None``.
+
+    Matches the daily-note convention (``Daily/2026-06-14 Sun.md`` →
+    ``2026-06-14``) as well as a compact ``YYYYMMDD`` prefix
+    (``Misc/20251106-LLM Summary.md`` → ``2025-11-06``). Returns the first such
+    date, validated as a real calendar date.
+    """
+    if not path:
+        return None
+    base = path.rsplit("/", 1)[-1]
+    m = _EMBEDDED_DATE_RE.search(base)
+    if m:
+        return _valid_date(m.group(0))
+    c = _COMPACT_DATE_RE.search(base)
+    return _valid_date(f"{c.group(1)}-{c.group(2)}-{c.group(3)}") if c else None
+
+
+def created_from_frontmatter(text: str) -> str | None:
+    """Infer a created date from a note's ``created`` frontmatter property, or ``None``.
+
+    ``text`` is the note's content (only the leading YAML frontmatter is read).
+    The value may be a bare date or a datetime (``2026-06-14 14:30``,
+    ``2026-06-14T14:30:00``, optionally quoted); the leading ``YYYY-MM-DD`` is
+    taken. An absent or empty ``created`` yields ``None``.
+    """
+    fm = _FRONTMATTER_RE.match(text)
+    if not fm:
+        return None
+    cm = _FM_CREATED_RE.search(fm.group(1))
+    if not cm:
+        return None
+    m = _EMBEDDED_DATE_RE.search(cm.group(1))
+    return _valid_date(m.group(0)) if m else None
+
+
+# ---------------------------------------------------------------------------
 # Filtering
 # ---------------------------------------------------------------------------
 

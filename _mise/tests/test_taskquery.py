@@ -369,6 +369,48 @@ class Validation(unittest.TestCase):
             mod.run(args, TODAY)
 
 
+class CreatedInference(unittest.TestCase):
+    def test_filename_iso_date(self):
+        self.assertEqual(tq.created_from_filename("Daily/2026-06-14 Sun.md"), "2026-06-14")
+
+    def test_filename_compact_prefix(self):
+        self.assertEqual(
+            tq.created_from_filename("Misc/20251106-summary.md"),
+            "2025-11-06",
+        )
+
+    def test_filename_no_date(self):
+        self.assertIsNone(tq.created_from_filename("Projects/Location.md"))
+        self.assertIsNone(tq.created_from_filename(""))
+        self.assertIsNone(tq.created_from_filename(None))
+
+    def test_filename_invalid_date_rejected(self):
+        # A real calendar date is required: 2026-13-40 and a longer digit run don't count.
+        self.assertIsNone(tq.created_from_filename("Daily/2026-13-40 x.md"))
+        self.assertIsNone(tq.created_from_filename("Misc/123456789 thing.md"))
+
+    def test_frontmatter_bare_date(self):
+        self.assertEqual(
+            tq.created_from_frontmatter("---\ncreated: 2026-06-14\ntags:\n  - x\n---\nbody"),
+            "2026-06-14",
+        )
+
+    def test_frontmatter_datetime_and_quotes(self):
+        self.assertEqual(
+            tq.created_from_frontmatter('---\ncreated: "2026-06-14 14:30"\n---\n'),
+            "2026-06-14",
+        )
+        self.assertEqual(
+            tq.created_from_frontmatter("---\ncreated: 2026-06-14T14:30:00\n---\n"),
+            "2026-06-14",
+        )
+
+    def test_frontmatter_empty_or_absent(self):
+        self.assertIsNone(tq.created_from_frontmatter("---\ncreated:\ntags: [x]\n---\n"))
+        self.assertIsNone(tq.created_from_frontmatter("---\ntags: [x]\n---\n"))
+        self.assertIsNone(tq.created_from_frontmatter("no frontmatter here"))
+
+
 class VaultTasks(unittest.TestCase):
     def test_status_types_load_from_plugin_config(self):
         root = tempfile.mkdtemp()
