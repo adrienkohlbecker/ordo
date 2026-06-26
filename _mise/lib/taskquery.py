@@ -238,6 +238,15 @@ def created_from_frontmatter(text: str) -> str | None:
     return frontmatter_created(parse_frontmatter(text))
 
 
+# Why a hand-rolled scanner rather than a real Markdown parser: markdown-it-py
+# (CommonMark, well maintained) was benchmarked as a drop-in and produced a
+# byte-identical task set across every note in the vault — but it parses the whole
+# vault in ~0.53 s vs ~0.011 s here, a ~48x slowdown that would erase the win of
+# reading the files directly (the reason we stopped shelling out to Obsidian). The
+# only construct this scanner can't see that markdown-it-py can is a task line
+# inside an *indented* (4-space) code block — indistinguishable by heuristic from a
+# nested list item, and absent from the vault. So the fast scanner is deliberate;
+# revisit only if fenced/indented code examples start leaking into query results.
 def iter_task_lines(text: str):
     """Yield ``(line_no, stripped_line)`` for each task line in a note's ``text``.
 
