@@ -638,17 +638,3 @@ def check_dashboard(text: str, tasks) -> list[dict]:
             label = status_label(task.status)
             results.append({"id": ref, "status": label, "task": task})
     return results
-
-
-def resolve(tasks, ids) -> dict[str, taskline.Task | None]:
-    """Map each requested id (in order) to its single task, or ``None``.
-
-    A value of ``None`` means the id is missing or ambiguous (carried by more
-    than one task). Use :func:`duplicate_ids` to tell those two cases apart.
-    """
-    by_id = index_by_id(tasks)
-    out: dict[str, taskline.Task | None] = {}
-    for i in ids:
-        matches = by_id.get(i, [])
-        out[i] = matches[0] if len(matches) == 1 else None
-    return out

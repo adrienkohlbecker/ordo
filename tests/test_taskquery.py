@@ -417,16 +417,6 @@ class Dashboards(unittest.TestCase):
         dup = [*CORPUS, task("- [ ] clone #p/x 🆔 aaaaaa", line_no=9)]
         self.assertEqual(set(tq.duplicate_ids(dup)), {"aaaaaa"})
 
-    def test_resolve(self):
-        out = tq.resolve(CORPUS, ["bbbbbb", "zzzzzz"])
-        self.assertEqual(out["bbbbbb"].id, "bbbbbb")
-        self.assertIsNone(out["zzzzzz"])
-
-    def test_resolve_ambiguous_is_none(self):
-        dup = [*CORPUS, task("- [ ] clone #p/x 🆔 aaaaaa", line_no=9)]
-        out = tq.resolve(dup, ["aaaaaa"])
-        self.assertIsNone(out["aaaaaa"])
-
 
 class TaskToDict(unittest.TestCase):
     def test_keys_cover_all_fields(self):
