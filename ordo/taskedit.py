@@ -47,6 +47,23 @@ def resolve_id(task_id: str, index: dict) -> str:
     return f"{t.file}:{t.line}"
 
 
+def _piped_id(raw: str) -> str | None:
+    """The 🆔 of a piped ``file:line<TAB>raw`` line, or ``None``.
+
+    A default ``tq`` line carries the task's raw text after the tab; parsing its
+    id lets the edit detect a drifted line number (the ref's line no longer holds
+    the task it was resolved from). A line with no tab, an unparseable remainder,
+    or a task without an id yields ``None``.
+    """
+    _, tab, rest = raw.partition("\t")
+    if not tab:
+        return None
+    try:
+        return taskline.parse(rest.rstrip("\n")).id
+    except taskline.TaskLineError:
+        return None
+
+
 def collect_targets_with_expectations(positional, explicit_ids, stdin_lines, load_index):
     """Resolve all target sources to ``(refs, expected_ids)``.
 
@@ -54,21 +71,24 @@ def collect_targets_with_expectations(positional, explicit_ids, stdin_lines, loa
     ``stdin_lines`` is an iterable of raw lines (empty if ``--stdin`` was not
     given); ``load_index`` is a zero-arg callable returning the id index, invoked
     *only* when there is at least one id to resolve (so ref-only runs do no I/O).
-    ``refs`` is deduped and order-preserving; ``expected_ids`` maps each ref
-    resolved from an id to the stable id, so the final file edit can detect line
-    drift. Raises :class:`TargetError` if nothing resolves.
+    ``refs`` is deduped and order-preserving; ``expected_ids`` maps a ref to the
+    stable 🆔 it should still carry, so the final file edit can detect line drift —
+    sourced from an ``--id`` (or stdin id) resolution and from the 🆔 in a piped
+    ``tq`` line's raw text. Raises :class:`TargetError` if nothing resolves.
     """
-    tokens = list(positional)
+    tokens = [(tok, None) for tok in positional]
     for raw in stdin_lines:
         tok = first_column(raw)
         if tok:
-            tokens.append(tok)
+            tokens.append((tok, _piped_id(raw)))
 
     refs, ids = [], list(explicit_ids)
     expected: dict[str, str] = {}
-    for tok in tokens:
+    for tok, piped_id in tokens:
         if is_ref(tok):
             refs.append(tok)
+            if piped_id:
+                expected.setdefault(tok, piped_id)
         elif taskline.ID_RE.match(tok):
             ids.append(tok)
         else:
@@ -81,7 +101,8 @@ def collect_targets_with_expectations(positional, explicit_ids, stdin_lines, loa
         for i in ids:
             ref = resolve_id(i, index)
             refs.append(ref)
-            expected.setdefault(ref, i)
+            # A freshly-resolved --id is authoritative over a stale piped id.
+            expected[ref] = i
 
     if not refs:
         raise TargetError("no targets: pass a ref, --id, or --stdin")

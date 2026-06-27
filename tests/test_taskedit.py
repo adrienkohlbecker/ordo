@@ -130,5 +130,39 @@ class CollectTargets(unittest.TestCase):
                 collect([], [], [bad], load_fail)
 
 
+class Expectations(unittest.TestCase):
+    """The ``expected_ids`` (drift-detection) half of the resolver."""
+
+    def test_explicit_id_expectation(self):
+        _, expect = taskedit.collect_targets_with_expectations([], ["aaaaaa"], (), lambda: INDEX)
+        self.assertEqual(expect, {"Daily/x.md:3": "aaaaaa"})
+
+    def test_piped_id_bearing_line_maps_ref_to_id(self):
+        _, expect = taskedit.collect_targets_with_expectations(
+            [], [], ["Projects/x.md:3\t- [ ] hi 🆔 abc123\n"], load_fail
+        )
+        self.assertEqual(expect, {"Projects/x.md:3": "abc123"})
+
+    def test_piped_path_with_spaces_keeps_full_ref(self):
+        _, expect = taskedit.collect_targets_with_expectations(
+            [], [], ["Projects/My Note.md:7\t- [ ] hi 🆔 abc123\n"], load_fail
+        )
+        self.assertEqual(expect, {"Projects/My Note.md:7": "abc123"})
+
+    def test_piped_task_without_id_has_no_expectation(self):
+        refs, expect = taskedit.collect_targets_with_expectations(
+            [], [], ["Projects/x.md:3\t- [ ] no id here\n"], load_fail
+        )
+        self.assertEqual(refs, ["Projects/x.md:3"])
+        self.assertEqual(expect, {})
+
+    def test_piped_non_task_remainder_has_no_expectation(self):
+        refs, expect = taskedit.collect_targets_with_expectations(
+            [], [], ["Projects/x.md:3\tnot a task line\n"], load_fail
+        )
+        self.assertEqual(refs, ["Projects/x.md:3"])
+        self.assertEqual(expect, {})
+
+
 if __name__ == "__main__":
     unittest.main()

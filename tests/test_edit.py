@@ -1,7 +1,8 @@
-"""Unit tests for the te CLI wiring: stdin ref parsing and transform selection.
+"""Unit tests for the te CLI wiring: transform selection.
 
 These exercise the thin glue in ordo.cli.edit (argparse → taskline transform)
-that carries the drift-safety and "nothing to do" contracts.
+that carries the per-subcommand mapping and the "nothing to do" contract. Target
+resolution and its drift expectations live in ``ordo.taskedit`` (test_taskedit).
 """
 
 import unittest
@@ -13,25 +14,6 @@ TODAY = "2026-06-14"
 
 def _args(argv):
     return edit.build_parser().parse_args(argv)
-
-
-class StdinExpectations(unittest.TestCase):
-    def test_id_bearing_line_maps_ref_to_id(self):
-        lines = ["Projects/x.md:3\t- [ ] hi 🆔 abc123\n"]
-        self.assertEqual(edit.stdin_expectations(lines), {"Projects/x.md:3": "abc123"})
-
-    def test_path_with_spaces_keeps_full_ref(self):
-        lines = ["Projects/My Note.md:7\t- [ ] hi 🆔 abc123\n"]
-        self.assertEqual(edit.stdin_expectations(lines), {"Projects/My Note.md:7": "abc123"})
-
-    def test_line_without_tab_skipped(self):
-        self.assertEqual(edit.stdin_expectations(["abc123\n"]), {})
-
-    def test_non_task_line_skipped(self):
-        self.assertEqual(edit.stdin_expectations(["Projects/x.md:3\tnot a task line\n"]), {})
-
-    def test_task_without_id_skipped(self):
-        self.assertEqual(edit.stdin_expectations(["Projects/x.md:3\t- [ ] no id here\n"]), {})
 
 
 class MakeTransform(unittest.TestCase):
