@@ -487,6 +487,14 @@ def query(
 # Sorting
 # ---------------------------------------------------------------------------
 
+
+def _casefold(value):
+    """Lower-case a string sort value, leaving ``None`` (so it still sorts last)."""
+    return value.lower() if isinstance(value, str) else value
+
+
+# Date keys are ISO strings (case-irrelevant); the user-facing text keys are
+# case-folded so e.g. a project `Zoo` doesn't sort before `apple`.
 _SORT_VALUE = {
     "priority": lambda t: t.priority_rank or None,  # 0 (unset) sorts last
     "due": lambda t: t.due,
@@ -494,12 +502,12 @@ _SORT_VALUE = {
     "start": lambda t: t.start,
     "created": lambda t: t.created,
     "cancelled": lambda t: t.cancelled,
-    "project": lambda t: t.project,
-    "effort": lambda t: t.effort,
-    "file": lambda t: t.file,
+    "project": lambda t: _casefold(t.project),
+    "effort": lambda t: _casefold(t.effort),
+    "file": lambda t: _casefold(t.file),
     "line": lambda t: t.line,
-    "description": lambda t: t.description.lower(),
-    "id": lambda t: t.id,
+    "description": lambda t: _casefold(t.description),
+    "id": lambda t: _casefold(t.id),
 }
 
 

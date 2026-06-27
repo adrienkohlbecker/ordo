@@ -296,6 +296,15 @@ class Sort(unittest.TestCase):
         # alpha group (alphabetically first project) before beta/gamma/omega
         self.assertLess(ids.index("aaaaaa"), ids.index("bbbbbb"))
 
+    def test_string_keys_case_insensitive(self):
+        # `Zoo` (uppercase Z) must not sort before `apple` under a string key.
+        tasks = [
+            task("- [ ] upper #p/Zoo 🆔 up0001"),
+            task("- [ ] lower #p/apple 🆔 lo0001"),
+        ]
+        got = tq.sort_tasks(tasks, ["project"])
+        self.assertEqual([t.id for t in got], ["lo0001", "up0001"])
+
     def test_unknown_key_raises(self):
         with self.assertRaises(ValueError):
             tq.sort_tasks(CORPUS, ["frobnicate"])
