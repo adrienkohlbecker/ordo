@@ -443,7 +443,7 @@ def query(
     if min_priority and min_rank is None:
         raise ValueError(f"unknown priority: {min_priority!r}")
     exclude = set(exclude_ids)
-    needle = grep.lower() if grep else None
+    needle = grep.casefold() if grep else None
 
     out = []
     for t in tasks:
@@ -481,7 +481,7 @@ def query(
             continue
         if hide_future_start and t.start is not None and t.start > today:
             continue
-        if needle is not None and needle not in t.raw.lower():
+        if needle is not None and needle not in t.raw.casefold():
             continue
         if exclude and t.id in exclude:
             continue
@@ -495,8 +495,11 @@ def query(
 
 
 def _casefold(value):
-    """Lower-case a string sort value, leaving ``None`` (so it still sorts last)."""
-    return value.lower() if isinstance(value, str) else value
+    """Case-fold a string sort value, leaving ``None`` (so it still sorts last).
+
+    ``str.casefold`` (not ``lower``) is the Unicode-correct fold for the
+    accented content this vault holds (``#santé``, German ``ß``)."""
+    return value.casefold() if isinstance(value, str) else value
 
 
 # Date keys are ISO strings (case-irrelevant); the user-facing text keys are
