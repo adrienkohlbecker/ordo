@@ -34,17 +34,28 @@ def split_ref(ref: str) -> tuple[str, int]:
 def _atomic_write(path: str, text: str) -> None:
     """Write ``text`` to ``path`` via a same-directory temp file + ``os.replace``.
 
-    ``os.replace`` is atomic on one filesystem, so a crash mid-write can't leave
-    the note truncated — the reader sees either the old or the new content, never
-    a partial one. The original file's permission bits are preserved.
+    ``os.replace`` is atomic on one filesystem, so a reader always sees either the
+    old or the new content, never a partial one. The temp file is fsynced before
+    the rename and the directory afterwards, so a crash leaves the note holding
+    fully one version rather than a truncated or empty file. The original file's
+    permission bits are preserved.
     """
     directory = os.path.dirname(path) or "."
     fd, tmp = tempfile.mkstemp(dir=directory, prefix=".vault-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
             fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
         os.chmod(tmp, os.stat(path).st_mode & 0o777)
         os.replace(tmp, path)
+        # fsync the directory so the rename itself survives a crash, not just the
+        # temp file's contents.
+        dir_fd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
     except BaseException:
         try:
             os.unlink(tmp)
