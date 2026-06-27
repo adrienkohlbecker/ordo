@@ -29,6 +29,8 @@ The design splits cleanly: a **pure core** that can be wrong only in pure functi
 
 **Parse from the trailing metadata run, not the first emoji.** `parse` only treats a signifier as metadata when the rest of the line (after the description) is a pure run of signifier tokens, so an emoji written in description prose (`remember the 🔼 button`) stays in the description and doesn't inject a phantom priority/date. Scheduled is read from both `⏳` and the plugin's `⌛` variant (we emit `⏳`).
 
+**Emoji format only, not Dataview.** The Tasks plugin accepts two interchangeable on-disk syntaxes — emoji (`📅 2026-07-01`) and Dataview inline fields (`[due:: 2026-07-01]`, `[priority:: high]`, `[id:: …]`). `ordo` reads and writes **emoji only**; it supports emoji-format tasks. The cost of the assumption: a task written in Dataview format still matches `TASK_LINE_RE`, so it loads as a `Task` with `due`/`priority`/`id` all `None` — silently invisible to date/priority filters and to every `🆔`/dashboard lookup. If the vault ever adopts Dataview fields, `taskline.parse` must learn them (or `tm` must warn on stray `[due::…]` lines).
+
 **Vault root resolution.** `vaulttasks.resolve_vault_root(explicit)` is the single place the CLIs find the vault: `--vault`, then `$ORDO_VAULT`, then `$MISE_PROJECT_ROOT`, then the cwd; it validates an `.obsidian/` exists and raises `VaultError` otherwise. `load_active(status, root=...)` takes the resolved root explicitly.
 
 ## Code Conventions
