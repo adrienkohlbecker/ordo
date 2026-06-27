@@ -94,9 +94,7 @@ _DEPENDS_PAT = r"[," + ID_CHARS + r"]+"
 # A recurrence rule runs until the next signifier. It may contain spaces but
 # must not swallow the whitespace before the following token, so it ends on a
 # non-space, non-signifier character.
-_RECURRENCE_PAT = (
-    r"[^" + _SIGNIFIER_CHARS + r"\^]*[^" + _SIGNIFIER_CHARS + r"\^\s]"
-)
+_RECURRENCE_PAT = r"[^" + _SIGNIFIER_CHARS + r"\^]*[^" + _SIGNIFIER_CHARS + r"\^\s]"
 
 # The trailing metadata region is a whitespace-separated run of these tokens.
 # Used to locate where the description ends: a signifier only starts the metadata
@@ -152,7 +150,7 @@ def metadata_start(content: str) -> int | None:
 def _split_checkbox(body: str) -> tuple[str, str]:
     """Split ``body`` into its ``- [.] `` checkbox prefix and the content after."""
     m = STATUS_RE.match(body)
-    return (body[: m.end()], body[m.end():]) if m else ("", body)
+    return (body[: m.end()], body[m.end() :]) if m else ("", body)
 
 
 def _normalize_spacing(body: str) -> str:
@@ -171,6 +169,7 @@ def _normalize_spacing(body: str) -> str:
     meta = re.sub(r"[ \t]{2,}", " ", content[start:])
     joined = f"{desc} {meta}" if desc else meta
     return (prefix + joined).rstrip()
+
 
 # The checkbox of a task line: ``- [`` <char> ``] ``.
 STATUS_RE = re.compile(r"^(" + _QUOTE_PREFIX + _LIST_MARKER + r" \[)(.)(\] )")
@@ -210,6 +209,7 @@ def is_done_status(char: str) -> bool:
 
 def is_open_status(char: str) -> bool:
     return status_type(char) not in {"DONE", "CANCELLED", "NON_TASK"}
+
 
 # A ``#tag`` token (project ``#p/x``, effort ``#t2``, ``#blocked``, …). Tags
 # live with the description; emoji signifiers never match this pattern.
@@ -333,9 +333,7 @@ def remove_id(body: str) -> str:
 
 def set_on_completion(body: str, value: str) -> str:
     if value not in ON_COMPLETION_VALUES:
-        raise TaskLineError(
-            f"on-completion must be one of {sorted(ON_COMPLETION_VALUES)}, got: {value!r}"
-        )
+        raise TaskLineError(f"on-completion must be one of {sorted(ON_COMPLETION_VALUES)}, got: {value!r}")
     return _set_signifier(body, ON_COMPLETION_EMOJI, value, r"\S+")
 
 
@@ -463,11 +461,7 @@ def apply_edits(
             raise TaskLineError(f"{kind} must be YYYY-MM-DD or 'none', got: {value!r}")
 
     if on_completion is not None:
-        body = (
-            remove_on_completion(body)
-            if on_completion == "none"
-            else set_on_completion(body, on_completion)
-        )
+        body = remove_on_completion(body) if on_completion == "none" else set_on_completion(body, on_completion)
 
     return _normalize_spacing(body) + block_ref
 
@@ -560,10 +554,10 @@ def parse(line: str, *, file: str | None = None, line_no: int | None = None) -> 
     status = get_status(line)
     body, block_ref = split_block_ref(line)
     checkbox = STATUS_RE.match(body)
-    content = body[checkbox.end():] if checkbox else body
+    content = body[checkbox.end() :] if checkbox else body
 
     tags = TAG_RE.findall(content)
-    project = next((t[len("#p/"):] for t in tags if t.startswith("#p/")), None)
+    project = next((t[len("#p/") :] for t in tags if t.startswith("#p/")), None)
     effort = next((t[1:] for t in tags if EFFORT_RE.match(t)), None)
 
     start = metadata_start(content)
@@ -577,10 +571,7 @@ def parse(line: str, *, file: str | None = None, line_no: int | None = None) -> 
 
     # If a line carries more than one priority signifier, the Tasks plugin uses
     # the highest, not the first encountered — match that.
-    found = [
-        PRIORITY_BY_EMOJI[m.group(1)]
-        for m in re.finditer(r"([" + PRIORITY_EMOJI + r"])" + _OPT_VS, meta)
-    ]
+    found = [PRIORITY_BY_EMOJI[m.group(1)] for m in re.finditer(r"([" + PRIORITY_EMOJI + r"])" + _OPT_VS, meta)]
     priority = max(found, key=PRIORITY_RANK.get) if found else None
 
     return Task(

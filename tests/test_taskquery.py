@@ -245,8 +245,12 @@ class StateFilter(unittest.TestCase):
         self.assertTrue(pred("?"))
 
     def test_query_integration(self):
-        corpus = [task("- [/] prog 🆔 aaaaaa"), task("- [ ] todo 🆔 bbbbbb"),
-                  task("- [!] imp 🆔 cccccc"), task("- [x] done 🆔 dddddd")]
+        corpus = [
+            task("- [/] prog 🆔 aaaaaa"),
+            task("- [ ] todo 🆔 bbbbbb"),
+            task("- [!] imp 🆔 cccccc"),
+            task("- [x] done 🆔 dddddd"),
+        ]
         got = tq.query(corpus, today=TODAY, state_match=tq.state_predicate(["open"]))
         self.assertEqual({t.id for t in got}, {"aaaaaa", "bbbbbb", "cccccc"})
         got = tq.query(corpus, today=TODAY, state_match=tq.state_predicate(["important"]))
@@ -511,6 +515,7 @@ class NoteParsing(unittest.TestCase):
 
     def test_frontmatter_created_types(self):
         import datetime
+
         self.assertEqual(tq.frontmatter_created({"created": datetime.date(2026, 6, 14)}), "2026-06-14")
         self.assertEqual(
             tq.frontmatter_created({"created": datetime.datetime(2026, 6, 14, 9, 30)}),
@@ -543,14 +548,7 @@ class NoteParsing(unittest.TestCase):
     def test_iter_task_lines_longer_fence_not_closed_by_shorter(self):
         # A 4-backtick block stays open across an inner 3-backtick line (CommonMark:
         # a closing run must be at least as long), so its tasks never leak out.
-        text = (
-            "````tasks\n"
-            "- [ ] inside outer\n"
-            "```\n"
-            "- [ ] still inside\n"
-            "````\n"
-            "- [ ] real\n"
-        )
+        text = "````tasks\n- [ ] inside outer\n```\n- [ ] still inside\n````\n- [ ] real\n"
         self.assertEqual([t[1] for t in tq.iter_task_lines(text)], ["- [ ] real"])
 
     def test_iter_task_lines_closer_with_info_string_does_not_close(self):
@@ -571,8 +569,10 @@ class VaultTasks(unittest.TestCase):
         cfg = os.path.join(root, ".obsidian", "plugins", "obsidian-tasks-plugin")
         os.makedirs(cfg)
         with open(os.path.join(cfg, "data.json"), "w", encoding="utf-8") as fh:
-            fh.write('{"statusSettings":{"coreStatuses":[{"symbol":"x","type":"DONE"}],'
-                     '"customStatuses":[{"symbol":"!","type":"TODO"}]}}')
+            fh.write(
+                '{"statusSettings":{"coreStatuses":[{"symbol":"x","type":"DONE"}],'
+                '"customStatuses":[{"symbol":"!","type":"TODO"}]}}'
+            )
         self.assertEqual(vaulttasks.load_status_types(root)["!"], "TODO")
 
 

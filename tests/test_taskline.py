@@ -92,9 +92,7 @@ class AddTags(unittest.TestCase):
         self.assertTrue(out.startswith("- [ ] Review the draft #p/alpha"))
 
     def test_leading_hash_optional(self):
-        self.assertEqual(
-            edit(DONE, add_tags=["a"]), edit(DONE, add_tags=["#a"])
-        )
+        self.assertEqual(edit(DONE, add_tags=["a"]), edit(DONE, add_tags=["#a"]))
 
     def test_idempotent(self):
         once = edit(RICH, add_tags=["#t2"])
@@ -162,7 +160,11 @@ class Priority(unittest.TestCase):
 
     def test_all_levels(self):
         expected = {
-            "highest": "🔺", "high": "⏫", "medium": "🔼", "low": "🔽", "lowest": "⏬",
+            "highest": "🔺",
+            "high": "⏫",
+            "medium": "🔼",
+            "low": "🔽",
+            "lowest": "⏬",
         }
         for level, emoji in expected.items():
             self.assertEqual(edit(DONE, priority=level), f"- [ ] Buy milk {emoji}")
@@ -638,7 +640,9 @@ class VaultEditTaskLine(unittest.TestCase):
     def test_expect_id_match_allows_edit(self):
         root, path = self._write("- [ ] keep\n- [ ] target 🆔 abc123\n")
         _, edited, written = vault.edit_task_line(
-            root, f"{path}:2", lambda ln: taskline.apply_edits(ln, priority="high"),
+            root,
+            f"{path}:2",
+            lambda ln: taskline.apply_edits(ln, priority="high"),
             expect_id="abc123",
         )
         self.assertTrue(written)
@@ -701,8 +705,11 @@ class Parse(unittest.TestCase):
 
     def test_all_priorities(self):
         for emoji, name, rank in [
-            ("🔺", "highest", 5), ("⏫", "high", 4), ("🔼", "medium", 3),
-            ("🔽", "low", 2), ("⏬", "lowest", 1),
+            ("🔺", "highest", 5),
+            ("⏫", "high", 4),
+            ("🔼", "medium", 3),
+            ("🔽", "low", 2),
+            ("⏬", "lowest", 1),
         ]:
             p = parse(f"- [ ] x {emoji}")
             self.assertEqual((p.priority, p.priority_rank), (name, rank), emoji)
@@ -720,8 +727,7 @@ class Parse(unittest.TestCase):
         self.assertEqual(p.priority, "medium")
 
     def test_all_dates(self):
-        line = ("- [x] thing 🛫 2026-01-01 ⏳ 2026-02-02 📅 2026-03-03 "
-                "➕ 2026-04-04 ✅ 2026-05-05")
+        line = "- [x] thing 🛫 2026-01-01 ⏳ 2026-02-02 📅 2026-03-03 ➕ 2026-04-04 ✅ 2026-05-05"
         p = parse(line)
         self.assertEqual(p.start, "2026-01-01")
         self.assertEqual(p.scheduled, "2026-02-02")

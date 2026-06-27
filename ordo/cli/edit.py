@@ -47,16 +47,20 @@ class UsageError(ValueError):
 
 def add_targets(p: argparse.ArgumentParser) -> None:
     p.add_argument("refs", nargs="*", metavar="REF", help="task ref(s) <vault-path>:<line>")
-    p.add_argument("--id", dest="ids", action="append", default=[], metavar="ID",
-                   help="target a task by 🆔 (repeatable)")
-    p.add_argument("--stdin", action="store_true",
-                   help="read refs/ids from stdin (first tab-column of each line)")
+    p.add_argument(
+        "--id", dest="ids", action="append", default=[], metavar="ID", help="target a task by 🆔 (repeatable)"
+    )
+    p.add_argument("--stdin", action="store_true", help="read refs/ids from stdin (first tab-column of each line)")
     p.add_argument("--dry-run", action="store_true", help="preview without writing")
-    p.add_argument("--today", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat,
-                   help="override today's date for ✅/❌ stamps (back-dating/testing)")
-    p.add_argument("--vault", metavar="PATH",
-                   help="Obsidian vault root (default: $ORDO_VAULT, else the "
-                        "current directory)")
+    p.add_argument(
+        "--today",
+        metavar="YYYY-MM-DD",
+        type=datetime.date.fromisoformat,
+        help="override today's date for ✅/❌ stamps (back-dating/testing)",
+    )
+    p.add_argument(
+        "--vault", metavar="PATH", help="Obsidian vault root (default: $ORDO_VAULT, else the current directory)"
+    )
 
 
 EPILOG = """\
@@ -80,14 +84,18 @@ vault root: --vault, else $ORDO_VAULT, else $MISE_PROJECT_ROOT, else the cwd
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="te", description=__doc__, epilog=EPILOG,
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        prog="te", description=__doc__, epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("--version", action="version", version=f"%(prog)s (ordo {__version__})")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("set", help="change task metadata",
-                       description="Change Tasks-plugin metadata (tags, priority, dates, id, "
-                                   "recurrence, on-completion, dependencies) on the target task(s).")
+    s = sub.add_parser(
+        "set",
+        help="change task metadata",
+        description="Change Tasks-plugin metadata (tags, priority, dates, id, "
+        "recurrence, on-completion, dependencies) on the target task(s).",
+    )
     add_targets(s)
     s.add_argument("--add-tag", action="append", metavar="TAG", help="add a tag (repeatable)")
     s.add_argument("--remove-tag", action="append", metavar="TAG", help="remove a tag (repeatable)")
@@ -99,36 +107,46 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--cancelled", metavar="DATE|none", help="❌ cancelled date")
     s.add_argument("--set-id", dest="task_id", metavar="ID|none", help="set/clear the 🆔 task id")
     s.add_argument("--recurrence", metavar="RULE|none", help="🔁 recurrence rule")
-    s.add_argument("--on-completion", choices=[*sorted(taskline.ON_COMPLETION_VALUES), "none"],
-                   help="🏁 on-completion action")
+    s.add_argument(
+        "--on-completion", choices=[*sorted(taskline.ON_COMPLETION_VALUES), "none"], help="🏁 on-completion action"
+    )
     s.add_argument("--add-depends", action="append", metavar="ID", help="⛔ add dependency id (repeatable)")
     s.add_argument("--remove-depends", action="append", metavar="ID", help="⛔ remove dependency id (repeatable)")
 
-    c = sub.add_parser("complete", help="mark done, stamp ✅",
-                       description="Mark the target(s) done ([x]) and stamp ✅ today. Refused on a "
-                                   "recurring (🔁) task — roll it in the Obsidian UI instead.")
+    c = sub.add_parser(
+        "complete",
+        help="mark done, stamp ✅",
+        description="Mark the target(s) done ([x]) and stamp ✅ today. Refused on a "
+        "recurring (🔁) task — roll it in the Obsidian UI instead.",
+    )
     add_targets(c)
     g = c.add_mutually_exclusive_group()
     g.add_argument("--toggle", action="store_true", help="toggle done/undone")
     g.add_argument("--undo", action="store_true", help="reopen to [ ], remove ✅")
 
     for name, helptext, desc in (
-        ("cancel", "mark cancelled [-], stamp ❌",
-         "Mark the target(s) cancelled ([-]) and stamp ❌ today."),
-        ("supersede", "mark duplicate [>], stamp ❌",
-         "Mark the target(s) as a superseded duplicate ([>]) and stamp ❌ today — "
-         "the vault's 'mark duplicate' idiom."),
+        ("cancel", "mark cancelled [-], stamp ❌", "Mark the target(s) cancelled ([-]) and stamp ❌ today."),
+        (
+            "supersede",
+            "mark duplicate [>], stamp ❌",
+            "Mark the target(s) as a superseded duplicate ([>]) and stamp ❌ today — "
+            "the vault's 'mark duplicate' idiom.",
+        ),
     ):
         x = sub.add_parser(name, help=helptext, description=desc)
         add_targets(x)
         x.add_argument("--undo", action="store_true", help="reopen to [ ], remove ❌")
 
-    st = sub.add_parser("status", help="set a status by char or name",
-                        description="Set an arbitrary checkbox status. apply_status still manages the "
-                                    "terminal ✅/❌ stamp and guards recurring completion.")
+    st = sub.add_parser(
+        "status",
+        help="set a status by char or name",
+        description="Set an arbitrary checkbox status. apply_status still manages the "
+        "terminal ✅/❌ stamp and guards recurring completion.",
+    )
     add_targets(st)
-    st.add_argument("--to", required=True, metavar="STATUS",
-                    help="status char or name (e.g. / or in-progress, ! or important)")
+    st.add_argument(
+        "--to", required=True, metavar="STATUS", help="status char or name (e.g. / or in-progress, ! or important)"
+    )
 
     return p
 
@@ -161,19 +179,38 @@ def stdin_expectations(stdin_lines) -> dict[str, str]:
 
 def make_transform(args, today: str, root: str):
     if args.cmd == "set":
-        ops = [args.add_tag, args.remove_tag, args.priority is not None, args.start,
-               args.scheduled, args.due, args.created, args.cancelled, args.task_id,
-               args.recurrence, args.on_completion, args.add_depends, args.remove_depends]
+        ops = [
+            args.add_tag,
+            args.remove_tag,
+            args.priority is not None,
+            args.start,
+            args.scheduled,
+            args.due,
+            args.created,
+            args.cancelled,
+            args.task_id,
+            args.recurrence,
+            args.on_completion,
+            args.add_depends,
+            args.remove_depends,
+        ]
         if not any(ops):
             raise UsageError("nothing to do: pass at least one edit operation")
         return lambda line: taskline.apply_edits(
             line,
-            add_tags=args.add_tag or (), remove_tags=args.remove_tag or (),
-            priority=args.priority, start=args.start, scheduled=args.scheduled,
-            due=args.due, created=args.created, cancelled=args.cancelled,
-            task_id=args.task_id, recurrence=args.recurrence,
+            add_tags=args.add_tag or (),
+            remove_tags=args.remove_tag or (),
+            priority=args.priority,
+            start=args.start,
+            scheduled=args.scheduled,
+            due=args.due,
+            created=args.created,
+            cancelled=args.cancelled,
+            task_id=args.task_id,
+            recurrence=args.recurrence,
             on_completion=args.on_completion,
-            add_depends=args.add_depends or (), remove_depends=args.remove_depends or (),
+            add_depends=args.add_depends or (),
+            remove_depends=args.remove_depends or (),
         )
 
     if args.cmd == "complete":
@@ -219,7 +256,10 @@ def main() -> None:
     for ref in refs:
         try:
             original, edited, _ = vault.edit_task_line(
-                root, ref, transform, dry_run=args.dry_run,
+                root,
+                ref,
+                transform,
+                dry_run=args.dry_run,
                 expect_id=expect_ids.get(ref),
             )
         except FileNotFoundError:

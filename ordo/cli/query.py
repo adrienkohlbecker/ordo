@@ -84,60 +84,98 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("--version", action="version", version=f"%(prog)s (ordo {__version__})")
-    p.add_argument("--status", choices=("todo", "done", "all"), default=None,
-                   help="checkbox-emptiness load scope: todo (blank box, default), "
-                        "done (non-blank), all. --state widens this to all.")
-    p.add_argument("--today", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat,
-                   help="override today's date (testing)")
-    p.add_argument("--vault", metavar="PATH",
-                   help="Obsidian vault root (default: $ORDO_VAULT, else the "
-                        "current directory)")
+    p.add_argument(
+        "--status",
+        choices=("todo", "done", "all"),
+        default=None,
+        help="checkbox-emptiness load scope: todo (blank box, default), "
+        "done (non-blank), all. --state widens this to all.",
+    )
+    p.add_argument(
+        "--today", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat, help="override today's date (testing)"
+    )
+    p.add_argument(
+        "--vault", metavar="PATH", help="Obsidian vault root (default: $ORDO_VAULT, else the current directory)"
+    )
 
     f = p.add_argument_group("filters")
     f.add_argument("--project", metavar="project", help="only #p/<project> (prefix optional)")
-    f.add_argument("--tag", "--tags", action="append", default=[], metavar="TAG",
-                   help="require this tag (repeatable; # optional)")
-    f.add_argument("--priority", action="append", default=[], metavar="priority",
-                   choices=tuple(vaulttasks.taskline.PRIORITY),
-                   help="priority is one of these (repeatable: highest..lowest)")
-    f.add_argument("--min-priority", metavar="priority", choices=tuple(vaulttasks.taskline.PRIORITY),
-                   help="priority at least this urgent")
-    f.add_argument("--effort", metavar="effort", choices=("t0", "t1", "t2", "t3"),
-                   help="effort tag, e.g. t2 (# optional)")
-    f.add_argument("--recurring", action=argparse.BooleanOptionalAction, default=None,
-                   help="only recurring (--no-recurring for non-recurring)")
-    f.add_argument("--blocked", action=argparse.BooleanOptionalAction, default=None,
-                   help="only #blocked / dependency-blocked (--no-blocked to exclude)")
-    f.add_argument("--has-id", action=argparse.BooleanOptionalAction, default=None,
-                   help="only tasks with (--no-has-id: without) a 🆔")
-    f.add_argument("--state", action="append", default=[], metavar="STATE",
-                   help="filter by task state (repeatable; OR): a status-type word "
-                        "(open|todo|in-progress|done|cancelled|non-task), a named "
-                        "status (important|migrated|journal|event), or a raw status "
-                        "char. Loads all states unless --status is given.")
+    f.add_argument(
+        "--tag", "--tags", action="append", default=[], metavar="TAG", help="require this tag (repeatable; # optional)"
+    )
+    f.add_argument(
+        "--priority",
+        action="append",
+        default=[],
+        metavar="priority",
+        choices=tuple(vaulttasks.taskline.PRIORITY),
+        help="priority is one of these (repeatable: highest..lowest)",
+    )
+    f.add_argument(
+        "--min-priority",
+        metavar="priority",
+        choices=tuple(vaulttasks.taskline.PRIORITY),
+        help="priority at least this urgent",
+    )
+    f.add_argument(
+        "--effort", metavar="effort", choices=("t0", "t1", "t2", "t3"), help="effort tag, e.g. t2 (# optional)"
+    )
+    f.add_argument(
+        "--recurring",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="only recurring (--no-recurring for non-recurring)",
+    )
+    f.add_argument(
+        "--blocked",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="only #blocked / dependency-blocked (--no-blocked to exclude)",
+    )
+    f.add_argument(
+        "--has-id",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="only tasks with (--no-has-id: without) a 🆔",
+    )
+    f.add_argument(
+        "--state",
+        action="append",
+        default=[],
+        metavar="STATE",
+        help="filter by task state (repeatable; OR): a status-type word "
+        "(open|todo|in-progress|done|cancelled|non-task), a named "
+        "status (important|migrated|journal|event), or a raw status "
+        "char. Loads all states unless --status is given.",
+    )
     f.add_argument("--scheduled", metavar="SPEC", help="⏳ date: none|any|overdue|today|WEEK|DATE|lo:hi")
     f.add_argument("--due", metavar="SPEC", help="📅 date spec (see --scheduled)")
     f.add_argument("--start", metavar="SPEC", help="🛫 date spec (see --scheduled)")
-    f.add_argument("--week", metavar="SPEC", help="scheduled/due/start falls in WEEK "
-                   "(current|next|YYYY-Www)")
-    f.add_argument("--unscheduled", action="store_true",
-                   help="no scheduled AND no due date (not on any plan)")
-    f.add_argument("--include-future-start", action="store_true",
-                   help="also show tasks whose 🛫 start date is in the future "
-                        "(hidden by default; implied by --start/--week)")
+    f.add_argument("--week", metavar="SPEC", help="scheduled/due/start falls in WEEK (current|next|YYYY-Www)")
+    f.add_argument("--unscheduled", action="store_true", help="no scheduled AND no due date (not on any plan)")
+    f.add_argument(
+        "--include-future-start",
+        action="store_true",
+        help="also show tasks whose 🛫 start date is in the future (hidden by default; implied by --start/--week)",
+    )
     f.add_argument("--grep", metavar="TEXT", help="case-insensitive substring of the raw line")
-    f.add_argument("--exclude-id", action="append", default=[], metavar="ID",
-                   help="drop tasks with this id (repeatable)")
+    f.add_argument(
+        "--exclude-id", action="append", default=[], metavar="ID", help="drop tasks with this id (repeatable)"
+    )
 
     o = p.add_argument_group("output")
-    o.add_argument("--sort", metavar="KEYS", help="comma-separated sort keys, '-' prefix = desc "
-                   "(priority,due,scheduled,start,project,effort,line,...)")
+    o.add_argument(
+        "--sort",
+        metavar="KEYS",
+        help="comma-separated sort keys, '-' prefix = desc (priority,due,scheduled,start,project,effort,line,...)",
+    )
     out = o.add_mutually_exclusive_group()
     out.add_argument("--fields", metavar="A,B,C", help="TSV of these fields (with header row)")
     out.add_argument("--json", action="store_true", help="compact ndjson, one record per line")
     out.add_argument("--count", action="store_true", help="print the count only")
-    o.add_argument("--no-header", action="store_true",
-                   help="omit the --fields header row (for piping into task-edit --stdin)")
+    o.add_argument(
+        "--no-header", action="store_true", help="omit the --fields header row (for piping into task-edit --stdin)"
+    )
     return p
 
 
@@ -154,9 +192,7 @@ def emit(tasks, args) -> None:
         names = [n.strip() for n in args.fields.split(",") if n.strip()]
         unknown = [n for n in names if n not in FIELDS]
         if unknown:
-            raise ValueError(
-                f"unknown field(s): {', '.join(unknown)}\nknown: {', '.join(FIELDS)}"
-            )
+            raise ValueError(f"unknown field(s): {', '.join(unknown)}\nknown: {', '.join(FIELDS)}")
         if not args.no_header:
             print("\t".join(names))
         for t in tasks:
@@ -220,9 +256,7 @@ def run(args, today: str) -> None:
         # query (--start) or week view (--week, which considers the start field)
         # is asking about future dates, so it turns the gate off — as does the
         # explicit override.
-        hide_future_start=not (
-            args.include_future_start or args.start is not None or args.week is not None
-        ),
+        hide_future_start=not (args.include_future_start or args.start is not None or args.week is not None),
         grep=args.grep,
         exclude_ids=args.exclude_id,
         dependency_index=dependency_index,

@@ -28,10 +28,15 @@ description = "Auto-fix lint findings"
 depends = ["setup"]
 run = "ruff check --fix ."
 
-[tasks.check]
-description = "Full local validation: lint + tests (run before pushing)"
+[tasks.format]
+description = "Format the code (ruff)"
 depends = ["setup"]
-run = ["ruff check .", "pytest -q"]
+run = "ruff format ."
+
+[tasks.check]
+description = "Full local validation: lint + format + tests (run before pushing)"
+depends = ["setup"]
+run = ["ruff check .", "ruff format --check .", "pytest -q"]
 
 [tasks.build]
 description = "Build sdist and wheel into dist/ and validate metadata"

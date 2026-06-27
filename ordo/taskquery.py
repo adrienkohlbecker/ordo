@@ -279,8 +279,7 @@ def iter_task_lines(text: str):
                 fence = (m.group(1)[0], len(m.group(1)))
             elif taskline.is_task_line(line):
                 out.append((line_no, stripped))
-        elif m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] \
-                and not m.group(2).strip():
+        elif m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
             fence = None
     return out
 
@@ -288,6 +287,7 @@ def iter_task_lines(text: str):
 # ---------------------------------------------------------------------------
 # Filtering
 # ---------------------------------------------------------------------------
+
 
 # A task is "blocked" if explicitly tagged #blocked (the vault's convention for
 # waiting-on-external-dependency) or if it declares an unresolved dependency on
@@ -366,9 +366,7 @@ def state_predicate(states, symbol_names=None):
             checks.append(lambda c, ch=raw: c == ch)
         else:
             known = ", ".join(sorted(set(_STATE_TYPE_WORDS) | set(names)))
-            raise ValueError(
-                f"unknown status state: {raw!r} (expected one of {known}, or a single status char)"
-            )
+            raise ValueError(f"unknown status state: {raw!r} (expected one of {known}, or a single status char)")
     return lambda c: any(chk(c) for chk in checks)
 
 
@@ -390,9 +388,7 @@ def resolve_status_char(token: str, symbol_names=None) -> str:
     if slug in names:
         return names[slug]
     known = ", ".join(sorted(names))
-    raise ValueError(
-        f"unknown status name: {token!r} (expected one of {known}, or a single status char)"
-    )
+    raise ValueError(f"unknown status name: {token!r} (expected one of {known}, or a single status char)")
 
 
 def query(
@@ -435,7 +431,7 @@ def query(
     date is always kept. ``grep`` is a case-insensitive substring matched against
     the raw line. ``exclude_ids`` drops tasks by id.
     """
-    project = project[len("#p/"):] if isinstance(project, str) and project.startswith("#p/") else project
+    project = project[len("#p/") :] if isinstance(project, str) and project.startswith("#p/") else project
     effort = effort.lstrip("#") if isinstance(effort, str) else effort
     want_tags = [taskline.normalize_tag(t) for t in tags]
     prio_set = _norm_priorities(priority) if priority is not None else None
@@ -474,9 +470,7 @@ def query(
         if start is not None and not match_date(t.start, start, today):
             continue
         if week is not None and not (
-            match_date(t.scheduled, week, today)
-            or match_date(t.due, week, today)
-            or match_date(t.start, week, today)
+            match_date(t.scheduled, week, today) or match_date(t.due, week, today) or match_date(t.start, week, today)
         ):
             continue
         if unscheduled and (t.scheduled is not None or t.due is not None):

@@ -46,9 +46,9 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--resolve", metavar="IDS", help="look up comma-separated ids -> file:line")
     mode.add_argument("--duplicate-ids", action="store_true", help="list ids carried by more than one task")
     mode.add_argument("--check-dashboard", metavar="FILE", help="verify a dashboard's 🆔 references")
-    p.add_argument("--vault", metavar="PATH",
-                   help="Obsidian vault root (default: $ORDO_VAULT, else the "
-                        "current directory)")
+    p.add_argument(
+        "--vault", metavar="PATH", help="Obsidian vault root (default: $ORDO_VAULT, else the current directory)"
+    )
     return p
 
 

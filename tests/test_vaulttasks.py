@@ -26,28 +26,34 @@ def _vault(files: dict[str, str]) -> str:
 def _load(root: str, status: str = "all"):
     # configure_taskline_statuses reads .obsidian config; the temp vault has none,
     # which is fine (defaults apply) — but stub it so the test is hermetic.
-    with mock.patch.object(vaulttasks, "configure_taskline_statuses"), \
-            mock.patch.object(vaulttasks, "_project_root", return_value=root):
+    with (
+        mock.patch.object(vaulttasks, "configure_taskline_statuses"),
+        mock.patch.object(vaulttasks, "_project_root", return_value=root),
+    ):
         return vaulttasks.load_active(status)
 
 
 class LoadActiveWalkTest(unittest.TestCase):
     def test_finds_tasks_with_paths_and_line_numbers(self):
-        root = _vault({
-            "Projects/Example.md": "## H\n- [ ] one 🆔 aaaaaa\nprose\n- [x] two 🆔 bbbbbb\n",
-        })
+        root = _vault(
+            {
+                "Projects/Example.md": "## H\n- [ ] one 🆔 aaaaaa\nprose\n- [x] two 🆔 bbbbbb\n",
+            }
+        )
         by_id = {t.id: t for t in _load(root)}
         self.assertEqual((by_id["aaaaaa"].file, by_id["aaaaaa"].line), ("Projects/Example.md", 2))
         self.assertEqual((by_id["bbbbbb"].file, by_id["bbbbbb"].line), ("Projects/Example.md", 4))
 
     def test_excludes_templates_archive_and_notasks_and_dotdirs(self):
-        root = _vault({
-            "Daily/x.md": "- [ ] keep 🆔 keep01\n",
-            "Snippets/t.md": "- [ ] tmpl 🆔 drop01\n",
-            "Archive/c.md": "- [ ] archived 🆔 drop02\n",
-            "Projects/Waiting.md": '---\ntags:\n  - "#notasks"\n---\n- [ ] dash 🆔 drop03\n',
-            ".obsidian/junk.md": "- [ ] hidden 🆔 drop04\n",
-        })
+        root = _vault(
+            {
+                "Daily/x.md": "- [ ] keep 🆔 keep01\n",
+                "Snippets/t.md": "- [ ] tmpl 🆔 drop01\n",
+                "Archive/c.md": "- [ ] archived 🆔 drop02\n",
+                "Projects/Waiting.md": '---\ntags:\n  - "#notasks"\n---\n- [ ] dash 🆔 drop03\n',
+                ".obsidian/junk.md": "- [ ] hidden 🆔 drop04\n",
+            }
+        )
         ids = {t.id for t in _load(root)}
         self.assertEqual(ids, {"keep01"})
 
@@ -55,15 +61,18 @@ class LoadActiveWalkTest(unittest.TestCase):
         # todo == open/actionable (TODO + IN_PROGRESS, incl important [!]); done ==
         # the closed complement (DONE, CANCELLED, NON_TASK).
         taskline.configure_status_types(None)  # _load mocks out the reconfigure
-        root = _vault({
-            "Daily/x.md": "- [ ] todo 🆔 t00000\n- [/] prog 🆔 p00000\n"
-                          "- [!] imp 🆔 i00000\n- [x] done 🆔 d00000\n"
-                          "- [-] canc 🆔 c00000\n- [*] jrnl 🆔 j00000\n",
-        })
+        root = _vault(
+            {
+                "Daily/x.md": "- [ ] todo 🆔 t00000\n- [/] prog 🆔 p00000\n"
+                "- [!] imp 🆔 i00000\n- [x] done 🆔 d00000\n"
+                "- [-] canc 🆔 c00000\n- [*] jrnl 🆔 j00000\n",
+            }
+        )
         self.assertEqual({t.id for t in _load(root, "todo")}, {"t00000", "p00000", "i00000"})
         self.assertEqual({t.id for t in _load(root, "done")}, {"d00000", "c00000", "j00000"})
-        self.assertEqual({t.id for t in _load(root, "all")},
-                         {"t00000", "p00000", "i00000", "d00000", "c00000", "j00000"})
+        self.assertEqual(
+            {t.id for t in _load(root, "all")}, {"t00000", "p00000", "i00000", "d00000", "c00000", "j00000"}
+        )
 
     def test_nfc_path_normalization(self):
         # Build the dir name in NFD (decomposed é); the loader must report NFC.
@@ -75,8 +84,10 @@ class LoadActiveWalkTest(unittest.TestCase):
 
     def test_empty_root_raises_vaulterror(self):
         root = tempfile.mkdtemp()  # no markdown at all
-        with mock.patch.object(vaulttasks, "configure_taskline_statuses"), \
-                mock.patch.object(vaulttasks, "_project_root", return_value=root):
+        with (
+            mock.patch.object(vaulttasks, "configure_taskline_statuses"),
+            mock.patch.object(vaulttasks, "_project_root", return_value=root),
+        ):
             with self.assertRaises(vaulttasks.VaultError):
                 vaulttasks.load_active("all")
 
@@ -91,19 +102,23 @@ class LoadActiveWalkTest(unittest.TestCase):
                 raise PermissionError(13, "Permission denied")
             return real_open(path, *a, **k)
 
-        with mock.patch.object(vaulttasks, "configure_taskline_statuses"), \
-                mock.patch.object(vaulttasks, "_project_root", return_value=root), \
-                mock.patch("builtins.open", side_effect=boom):
+        with (
+            mock.patch.object(vaulttasks, "configure_taskline_statuses"),
+            mock.patch.object(vaulttasks, "_project_root", return_value=root),
+            mock.patch("builtins.open", side_effect=boom),
+        ):
             with self.assertRaises(vaulttasks.VaultError):
                 vaulttasks.load_active("all")
 
     def test_deleted_note_mid_walk_is_skipped(self):
         # FileNotFoundError (the note vanished between walk and read) is benign:
         # it contributes no tasks but doesn't abort the whole load.
-        root = _vault({
-            "Daily/x.md": "- [ ] keep 🆔 keep01\n",
-            "Daily/gone.md": "- [ ] vanished 🆔 drop01\n",
-        })
+        root = _vault(
+            {
+                "Daily/x.md": "- [ ] keep 🆔 keep01\n",
+                "Daily/gone.md": "- [ ] vanished 🆔 drop01\n",
+            }
+        )
         real_open = open
 
         def vanish(path, *a, **k):
@@ -111,9 +126,11 @@ class LoadActiveWalkTest(unittest.TestCase):
                 raise FileNotFoundError(2, "No such file")
             return real_open(path, *a, **k)
 
-        with mock.patch.object(vaulttasks, "configure_taskline_statuses"), \
-                mock.patch.object(vaulttasks, "_project_root", return_value=root), \
-                mock.patch("builtins.open", side_effect=vanish):
+        with (
+            mock.patch.object(vaulttasks, "configure_taskline_statuses"),
+            mock.patch.object(vaulttasks, "_project_root", return_value=root),
+            mock.patch("builtins.open", side_effect=vanish),
+        ):
             ids = {t.id for t in vaulttasks.load_active("all")}
         self.assertEqual(ids, {"keep01"})
 
@@ -122,41 +139,44 @@ class CreatedInferenceLoadTest(unittest.TestCase):
     """load_active fills a missing ➕ created date from the note (name/frontmatter)."""
 
     def test_infers_created_from_name_and_frontmatter(self):
-        root = _vault({
-            "Daily/2026-06-14 Sun.md": (
-                "- [ ] from daily 🆔 aaaaaa\n"
-                "- [ ] explicit ➕ 2024-01-01 🆔 cccccc\n"
-            ),
-            "Projects/Sample.md": "---\ncreated: 2025-01-02 09:00\n---\n- [ ] from project 🆔 bbbbbb\n",
-            "Projects/NoFm.md": "- [ ] nothing to infer 🆔 dddddd\n",
-        })
+        root = _vault(
+            {
+                "Daily/2026-06-14 Sun.md": ("- [ ] from daily 🆔 aaaaaa\n- [ ] explicit ➕ 2024-01-01 🆔 cccccc\n"),
+                "Projects/Sample.md": "---\ncreated: 2025-01-02 09:00\n---\n- [ ] from project 🆔 bbbbbb\n",
+                "Projects/NoFm.md": "- [ ] nothing to infer 🆔 dddddd\n",
+            }
+        )
         by_id = {t.id: t for t in _load(root)}
         self.assertEqual(by_id["aaaaaa"].created, "2026-06-14")  # from the dated file name
         self.assertEqual(by_id["bbbbbb"].created, "2025-01-02")  # from the note frontmatter
         self.assertEqual(by_id["cccccc"].created, "2024-01-01")  # explicit ➕ is left untouched
-        self.assertIsNone(by_id["dddddd"].created)               # nothing to infer
+        self.assertIsNone(by_id["dddddd"].created)  # nothing to infer
 
     def test_recurring_created_from_start(self):
-        root = _vault({
-            # Undated project note, no created frontmatter: note inference is blank,
-            # so a recurring task draws its created date from its 🛫 start instead.
-            "Projects/Example.md": (
-                "- [ ] review the queue 🔁 every week 🛫 2025-03-01 🆔 aaaaaa\n"
-                "- [ ] one-off, no start 🆔 bbbbbb\n"
-                "- [ ] non-recurring with start 🛫 2025-03-01 🆔 cccccc\n"
-            ),
-        })
+        root = _vault(
+            {
+                # Undated project note, no created frontmatter: note inference is blank,
+                # so a recurring task draws its created date from its 🛫 start instead.
+                "Projects/Example.md": (
+                    "- [ ] review the queue 🔁 every week 🛫 2025-03-01 🆔 aaaaaa\n"
+                    "- [ ] one-off, no start 🆔 bbbbbb\n"
+                    "- [ ] non-recurring with start 🛫 2025-03-01 🆔 cccccc\n"
+                ),
+            }
+        )
         by_id = {t.id: t for t in _load(root)}
         self.assertEqual(by_id["aaaaaa"].created, "2025-03-01")  # recurring → from 🛫
-        self.assertIsNone(by_id["bbbbbb"].created)               # nothing to infer
-        self.assertIsNone(by_id["cccccc"].created)               # start only helps recurring
+        self.assertIsNone(by_id["bbbbbb"].created)  # nothing to infer
+        self.assertIsNone(by_id["cccccc"].created)  # start only helps recurring
 
     def test_recurring_start_overrides_note_inference(self):
         # A recurring task in a dated daily note: its own 🛫 start wins over the
         # note's date, as the start anchors the series.
-        root = _vault({
-            "Daily/2026-06-14 Sun.md": "- [ ] weekly 🔁 every week 🛫 2026-01-05 🆔 aaaaaa\n",
-        })
+        root = _vault(
+            {
+                "Daily/2026-06-14 Sun.md": "- [ ] weekly 🔁 every week 🛫 2026-01-05 🆔 aaaaaa\n",
+            }
+        )
         by_id = {t.id: t for t in _load(root)}
         self.assertEqual(by_id["aaaaaa"].created, "2026-01-05")
 
@@ -164,15 +184,17 @@ class CreatedInferenceLoadTest(unittest.TestCase):
 class StatusConfigTest(unittest.TestCase):
     """Reading the Tasks-plugin status definitions (symbol↔type, name→symbol)."""
 
-    CONFIG = json.dumps({
-        "statusSettings": {
-            "coreStatuses": [{"symbol": " ", "type": "TODO", "name": "Todo"}],
-            "customStatuses": [
-                {"symbol": "/", "type": "IN_PROGRESS", "name": "In Progress"},
-                {"symbol": "!", "type": "TODO", "name": "important"},
-            ],
+    CONFIG = json.dumps(
+        {
+            "statusSettings": {
+                "coreStatuses": [{"symbol": " ", "type": "TODO", "name": "Todo"}],
+                "customStatuses": [
+                    {"symbol": "/", "type": "IN_PROGRESS", "name": "In Progress"},
+                    {"symbol": "!", "type": "TODO", "name": "important"},
+                ],
+            }
         }
-    })
+    )
 
     def test_load_status_names_slugifies(self):
         root = _vault({"_": "x"})  # any non-config file so the dir exists

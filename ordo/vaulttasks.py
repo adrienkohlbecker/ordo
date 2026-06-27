@@ -62,11 +62,7 @@ class VaultError(RuntimeError):
 
 
 def _project_root() -> str:
-    return (
-        os.environ.get("ORDO_VAULT")
-        or os.environ.get("MISE_PROJECT_ROOT")
-        or os.getcwd()
-    )
+    return os.environ.get("ORDO_VAULT") or os.environ.get("MISE_PROJECT_ROOT") or os.getcwd()
 
 
 def resolve_vault_root(explicit: str | None = None) -> str:
@@ -143,15 +139,11 @@ def iter_markdown_files(root: str):
     ignores — so nothing under them is read.
     """
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [
-            d for d in dirnames if d not in WALK_SKIP_DIRS and not d.startswith(".")
-        ]
+        dirnames[:] = [d for d in dirnames if d not in WALK_SKIP_DIRS and not d.startswith(".")]
         for filename in filenames:
             if filename.endswith(".md"):
                 abspath = os.path.join(dirpath, filename)
-                relpath = unicodedata.normalize(
-                    "NFC", os.path.relpath(abspath, root)
-                )
+                relpath = unicodedata.normalize("NFC", os.path.relpath(abspath, root))
                 yield relpath, abspath
 
 
@@ -222,9 +214,7 @@ def load_active(status: str = "todo", root: str | None = None) -> list[taskline.
             out.append(task)
 
     if not seen_any_note:
-        raise VaultError(
-            f"no markdown notes found under {root!r} — is the vault root correct?"
-        )
+        raise VaultError(f"no markdown notes found under {root!r} — is the vault root correct?")
     return out
 
 
