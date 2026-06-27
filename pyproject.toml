@@ -46,11 +46,11 @@ dev = ["pytest", "pytest-timeout", "ruff"]
 release = ["twine"]
 
 [build-system]
-requires = ["setuptools==80.9.0"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
-[tool.setuptools.packages.find]
-include = ["ordo*"]
+[tool.hatch.build.targets.wheel]
+packages = ["ordo"]
 
 [tool.ruff]
 target-version = "py311"
