@@ -222,11 +222,13 @@ def is_open_status(char: str) -> bool:
 # A ``#tag`` token (project ``#p/x``, effort ``#t2``, ``#blocked``, …). Tags
 # live with the description; emoji signifiers never match this pattern.
 TAG_RE = re.compile(r"(?<!\S)(#[" + _TAG_CHARS + r"]+)")
-EFFORT_RE = re.compile(r"^#t\d$")
-# The effort-tag domain (#t0..#t9) as bare values — the single source the
-# `tq --effort` choices are built from, so the CLI can't accept a narrower set
-# than the parser produces.
-EFFORT_LEVELS = tuple(f"t{d}" for d in range(10))
+# Effort tags this vault uses, #t0..#t3 (light → heavy). One declaration drives
+# both the parser (EFFORT_RE) and the `tq --effort` choices (EFFORT_LEVELS), so
+# the CLI can never accept a level the parser won't produce — and a stray #t4..#t9
+# stays an ordinary tag rather than a phantom effort value.
+_EFFORT_DIGITS = "0123"
+EFFORT_RE = re.compile(r"^#t[" + _EFFORT_DIGITS + r"]$")
+EFFORT_LEVELS = tuple(f"t{d}" for d in _EFFORT_DIGITS)
 
 
 class TaskLineError(ValueError):
