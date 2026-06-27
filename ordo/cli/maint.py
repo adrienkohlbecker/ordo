@@ -16,17 +16,32 @@ import os
 import sys
 from pathlib import Path
 
-from ordo import taskquery, vault, vaulttasks
+from ordo import __version__, taskquery, vault, vaulttasks
 
 DASHBOARD_MAX_BYTES = 1_000_000
+
+EPILOG = """\
+--check-dashboard reports each 🆔 reference in a dashboard's
+`filter by function ['id', …]` arrays as one of:
+  OK         resolves to exactly one live task
+  MISSING    no task carries this id            (broken — non-zero exit)
+  DUPLICATE  more than one task carries it      (broken — non-zero exit)
+  DONE       resolves, task is completed        (expected: dashboards keep them visible)
+  CANCELLED / MIGRATED   resolves to a [-] / [>] task   (informational)
+
+vault root: --vault, else $ORDO_VAULT, else $MISE_PROJECT_ROOT, else the cwd
+  (must contain an .obsidian/ directory).
+"""
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="task-maint",
+        prog="tm",
         description=__doc__,
+        epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    p.add_argument("--version", action="version", version=f"%(prog)s (ordo {__version__})")
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--resolve", metavar="IDS", help="look up comma-separated ids -> file:line")
     mode.add_argument("--duplicate-ids", action="store_true", help="list ids carried by more than one task")

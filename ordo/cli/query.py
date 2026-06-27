@@ -26,12 +26,36 @@ import datetime
 import json
 import sys
 
-from ordo import taskquery, vaulttasks
+from ordo import __version__, taskquery, vaulttasks
 
 # Valid --fields / --json columns: every serialised Task field plus the computed
 # ``ref`` (file:line). Derived from vaulttasks.TASK_FIELDS so the single source of
 # truth is the Task dataclass — no parallel hand-maintained list to drift.
 FIELDS = ["ref", *vaulttasks.TASK_FIELDS]
+
+EPILOG = """\
+date SPEC grammar (--scheduled / --due / --start):
+  none            field is empty            today           exactly today
+  any             field is set              YYYY-MM-DD      a single date
+  overdue         strictly before today     lo:hi           inclusive range
+  WEEK            current | next | this-week | YYYY-Www      (omit either side of
+                                                             a range, e.g. :2026-06-30)
+
+--state values: open | todo | in-progress | done | cancelled | non-task,
+  a named status (important | migrated | journal | event), or a raw status char.
+  Repeatable (OR). Widens the load scope to all states unless --status is given.
+
+--sort keys (comma-separated, '-' prefix = descending; use --sort=-key for a
+  leading dash): priority due scheduled start created cancelled project effort
+  file line description id. Missing values sort last.
+
+active set: every incomplete task except those under Snippets/ or Archive/ or in
+  a note whose frontmatter tags include #notasks. Tasks whose 🛫 start date is in
+  the future are hidden unless --start, --week, or --include-future-start is given.
+
+vault root: --vault, else $ORDO_VAULT, else $MISE_PROJECT_ROOT, else the cwd
+  (must contain an .obsidian/ directory).
+"""
 
 
 def _render(value) -> str:
@@ -56,8 +80,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="tq",
         description=__doc__,
+        epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    p.add_argument("--version", action="version", version=f"%(prog)s (ordo {__version__})")
     p.add_argument("--status", choices=("todo", "done", "all"), default=None,
                    help="checkbox-emptiness load scope: todo (blank box, default), "
                         "done (non-blank), all. --state widens this to all.")

@@ -34,7 +34,7 @@ import argparse
 import datetime
 import sys
 
-from ordo import taskedit, taskline, taskquery, vault, vaulttasks
+from ordo import __version__, taskedit, taskline, taskquery, vault, vaulttasks
 
 
 class UsageError(ValueError):
@@ -59,12 +59,35 @@ def add_targets(p: argparse.ArgumentParser) -> None:
                         "current directory)")
 
 
+EPILOG = """\
+targeting (every subcommand):
+  REF...      one or more <vault-path>:<line> refs (copy straight from tq output)
+  --id ID     target by stable 🆔 (repeatable; prefer over a ref — line numbers
+              drift as a file changes, ids don't)
+  --stdin     read refs/ids from the first tab-column of each input line
+              (pipe from `tq` or `tq --fields id --no-header`)
+  --dry-run   preview the before/after lines without writing
+
+dates are YYYY-MM-DD, or the literal `none` to clear the field.
+status (status --to): a raw char (e.g. / ! - x) or a name (in-progress,
+  important, cancelled, done, …) drawn from the vault's Tasks-plugin config.
+recurring (🔁) tasks: `complete` is refused (roll the series in Obsidian);
+  cancelling an open one is allowed (it ends the series).
+
+vault root: --vault, else $ORDO_VAULT, else $MISE_PROJECT_ROOT, else the cwd
+  (must contain an .obsidian/ directory).
+"""
+
+
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="task-edit", description=__doc__,
+    p = argparse.ArgumentParser(prog="te", description=__doc__, epilog=EPILOG,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--version", action="version", version=f"%(prog)s (ordo {__version__})")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("set", help="change task metadata")
+    s = sub.add_parser("set", help="change task metadata",
+                       description="Change Tasks-plugin metadata (tags, priority, dates, id, "
+                                   "recurrence, on-completion, dependencies) on the target task(s).")
     add_targets(s)
     s.add_argument("--add-tag", action="append", metavar="TAG", help="add a tag (repeatable)")
     s.add_argument("--remove-tag", action="append", metavar="TAG", help="remove a tag (repeatable)")
@@ -81,19 +104,28 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--add-depends", action="append", metavar="ID", help="⛔ add dependency id (repeatable)")
     s.add_argument("--remove-depends", action="append", metavar="ID", help="⛔ remove dependency id (repeatable)")
 
-    c = sub.add_parser("complete", help="mark done, stamp ✅")
+    c = sub.add_parser("complete", help="mark done, stamp ✅",
+                       description="Mark the target(s) done ([x]) and stamp ✅ today. Refused on a "
+                                   "recurring (🔁) task — roll it in the Obsidian UI instead.")
     add_targets(c)
     g = c.add_mutually_exclusive_group()
     g.add_argument("--toggle", action="store_true", help="toggle done/undone")
     g.add_argument("--undo", action="store_true", help="reopen to [ ], remove ✅")
 
-    for name, helptext in (("cancel", "mark cancelled [-], stamp ❌"),
-                           ("supersede", "mark duplicate [>], stamp ❌")):
-        x = sub.add_parser(name, help=helptext)
+    for name, helptext, desc in (
+        ("cancel", "mark cancelled [-], stamp ❌",
+         "Mark the target(s) cancelled ([-]) and stamp ❌ today."),
+        ("supersede", "mark duplicate [>], stamp ❌",
+         "Mark the target(s) as a superseded duplicate ([>]) and stamp ❌ today — "
+         "the vault's 'mark duplicate' idiom."),
+    ):
+        x = sub.add_parser(name, help=helptext, description=desc)
         add_targets(x)
         x.add_argument("--undo", action="store_true", help="reopen to [ ], remove ❌")
 
-    st = sub.add_parser("status", help="set a status by char or name")
+    st = sub.add_parser("status", help="set a status by char or name",
+                        description="Set an arbitrary checkbox status. apply_status still manages the "
+                                    "terminal ✅/❌ stamp and guards recurring completion.")
     add_targets(st)
     st.add_argument("--to", required=True, metavar="STATUS",
                     help="status char or name (e.g. / or in-progress, ! or important)")
