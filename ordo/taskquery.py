@@ -337,7 +337,7 @@ _STATE_TYPE_WORDS = {
     "open": taskline.is_open_status,
     "todo": lambda c: taskline.status_type(c) == "TODO",
     "in-progress": lambda c: taskline.status_type(c) == "IN_PROGRESS",
-    "done": lambda c: taskline.status_type(c) == "DONE",
+    "done": taskline.is_done_status,
     "cancelled": lambda c: taskline.status_type(c) == "CANCELLED",
     "non-task": lambda c: taskline.status_type(c) == "NON_TASK",
 }
