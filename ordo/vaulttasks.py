@@ -38,7 +38,7 @@ import os
 import re
 import unicodedata
 
-from ordo import taskline, taskquery
+from ordo import taskline, taskquery, vault
 
 # Canonical active-task exclusions, matched by top-level prefix (intentional —
 # see module docstring; only the vault-root Snippets/ and Archive/ folders).
@@ -143,6 +143,14 @@ def iter_markdown_files(root: str):
             if filename.endswith(".md"):
                 abspath = os.path.join(dirpath, filename)
                 relpath = unicodedata.normalize("NFC", os.path.relpath(abspath, root))
+                # Skip a note whose real path escapes the vault (a file symlink
+                # pointing outside — os.walk already prunes directory symlinks),
+                # so the read side matches the write side's containment and `tq`
+                # can't surface a file `te` would refuse to edit.
+                try:
+                    vault.resolve_within(root, relpath)
+                except vault.RefError:
+                    continue
                 yield relpath, abspath
 
 

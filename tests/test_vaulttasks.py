@@ -57,6 +57,16 @@ class LoadActiveWalkTest(unittest.TestCase):
         ids = {t.id for t in _load(root)}
         self.assertEqual(ids, {"keep01"})
 
+    def test_skips_file_symlink_escaping_the_vault(self):
+        root = _vault({"Projects/real.md": "- [ ] inside 🆔 keep01\n"})
+        outside = tempfile.mkdtemp()
+        secret = os.path.join(outside, "secret.md")
+        with open(secret, "w", encoding="utf-8") as fh:
+            fh.write("- [ ] leaked 🆔 leak01\n")
+        os.symlink(secret, os.path.join(root, "Projects", "link.md"))
+        ids = {t.id for t in _load(root)}
+        self.assertEqual(ids, {"keep01"})
+
     def test_status_partition_by_type(self):
         # todo == open/actionable (TODO + IN_PROGRESS, incl important [!]); done ==
         # the closed complement (DONE, CANCELLED, NON_TASK).
