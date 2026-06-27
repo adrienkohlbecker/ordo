@@ -16,10 +16,11 @@ import os
 import sys
 
 from ordo import __version__, taskquery, vault, vaulttasks
+from ordo.cli import VAULT_ROOT_EPILOG, add_vault_arg
 
 DASHBOARD_MAX_BYTES = 1_000_000
 
-EPILOG = """\
+EPILOG = f"""\
 --check-dashboard reports each 🆔 reference in a dashboard's
 `filter by function ['id', …]` arrays as one of:
   OK         resolves to exactly one live task
@@ -29,9 +30,7 @@ EPILOG = """\
   DONE       resolves, task is completed        (expected: dashboards keep them visible)
   CANCELLED / MIGRATED   resolves to a [-] / [>] task   (informational)
 
-vault root: --vault, else $ORDO_VAULT, else $MISE_PROJECT_ROOT, else the cwd
-  (must contain an .obsidian/ directory).
-"""
+{VAULT_ROOT_EPILOG}"""
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -51,9 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--resolve", metavar="IDS", help="look up comma-separated ids -> file:line")
     mode.add_argument("--duplicate-ids", action="store_true", help="list ids carried by more than one task")
     mode.add_argument("--check-dashboard", metavar="FILE", help="verify a dashboard's 🆔 references")
-    p.add_argument(
-        "--vault", metavar="PATH", help="Obsidian vault root (default: $ORDO_VAULT, else the current directory)"
-    )
+    add_vault_arg(p)
     return p
 
 

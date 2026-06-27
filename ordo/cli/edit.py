@@ -35,6 +35,7 @@ import datetime
 import sys
 
 from ordo import __version__, taskedit, taskline, taskquery, vault, vaulttasks
+from ordo.cli import VAULT_ROOT_EPILOG, add_vault_arg
 
 
 class UsageError(ValueError):
@@ -58,12 +59,10 @@ def add_targets(p: argparse.ArgumentParser) -> None:
         type=datetime.date.fromisoformat,
         help="override today's date for ✅/❌ stamps (back-dating/testing)",
     )
-    p.add_argument(
-        "--vault", metavar="PATH", help="Obsidian vault root (default: $ORDO_VAULT, else the current directory)"
-    )
+    add_vault_arg(p)
 
 
-EPILOG = """\
+EPILOG = f"""\
 targeting (every subcommand):
   REF...      one or more <vault-path>:<line> refs (copy straight from tq output)
   --id ID     target by stable 🆔 (repeatable; prefer over a ref — line numbers
@@ -78,9 +77,7 @@ status (status --to): a raw char (e.g. / ! - x) or a name (in-progress,
 recurring (🔁) tasks: `complete` is refused (roll the series in Obsidian);
   cancelling an open one is allowed (it ends the series).
 
-vault root: --vault, else $ORDO_VAULT, else $MISE_PROJECT_ROOT, else the cwd
-  (must contain an .obsidian/ directory).
-"""
+{VAULT_ROOT_EPILOG}"""
 
 
 def build_parser() -> argparse.ArgumentParser:

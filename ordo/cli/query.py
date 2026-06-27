@@ -27,13 +27,14 @@ import json
 import sys
 
 from ordo import __version__, taskquery, vaulttasks
+from ordo.cli import VAULT_ROOT_EPILOG, add_vault_arg
 
 # Valid --fields / --json columns: every serialised Task field plus the computed
 # ``ref`` (file:line). Derived from vaulttasks.TASK_FIELDS so the single source of
 # truth is the Task dataclass — no parallel hand-maintained list to drift.
 FIELDS = ["ref", *vaulttasks.TASK_FIELDS]
 
-EPILOG = """\
+EPILOG = f"""\
 date SPEC grammar (--scheduled / --due / --start):
   none            field is empty            today           exactly today
   any             field is set              YYYY-MM-DD      a single date
@@ -53,9 +54,7 @@ active set: every incomplete task except those under Snippets/ or Archive/ or in
   a note whose frontmatter tags include #notasks. Tasks whose 🛫 start date is in
   the future are hidden unless --start, --week, or --include-future-start is given.
 
-vault root: --vault, else $ORDO_VAULT, else $MISE_PROJECT_ROOT, else the cwd
-  (must contain an .obsidian/ directory).
-"""
+{VAULT_ROOT_EPILOG}"""
 
 
 def _render(value) -> str:
@@ -98,9 +97,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--today", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat, help="override today's date (testing)"
     )
-    p.add_argument(
-        "--vault", metavar="PATH", help="Obsidian vault root (default: $ORDO_VAULT, else the current directory)"
-    )
+    add_vault_arg(p)
 
     f = p.add_argument_group("filters")
     f.add_argument("--project", metavar="project", help="only #p/<project> (prefix optional)")
