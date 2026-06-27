@@ -174,16 +174,17 @@ def _normalize_spacing(body: str) -> str:
 
 # The checkbox of a task line: ``- [`` <char> ``] ``.
 STATUS_RE = re.compile(r"^(" + _QUOTE_PREFIX + _LIST_MARKER + r" \[)(.)(\] )")
+# The Tasks-plugin standard statuses (a fresh install): Todo, In Progress, Done,
+# Cancelled — plus the universal uppercase done glyph [X]. A vault's *custom*
+# statuses (e.g. important [!], migrated [>], journal [*]) are not baked in here;
+# they load from its plugin data.json via :func:`configure_status_types`
+# (wired by ``vaulttasks.configure_taskline_statuses``).
 DEFAULT_STATUS_TYPES = {
     " ": "TODO",
     "/": "IN_PROGRESS",
-    "!": "TODO",
     "x": "DONE",
     "X": "DONE",
     "-": "CANCELLED",
-    ">": "CANCELLED",
-    "*": "NON_TASK",
-    "<": "NON_TASK",
 }
 _STATUS_TYPES = dict(DEFAULT_STATUS_TYPES)
 

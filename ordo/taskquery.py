@@ -309,21 +309,18 @@ def _norm_priorities(priority) -> set[str]:
     return {p.lower() for p in priority}
 
 
-# Friendly names for the vault's checkbox symbols, so `--state important` resolves
-# to `[!]` and `te status --to in-progress` sets `[/]` without the user memorising
-# glyphs. The Tasks-plugin config can extend/override these by status name (see
-# vaulttasks.load_status_names). In :func:`state_predicate` the type words below
-# take precedence on a name clash (so `--state todo` matches the whole TODO type);
-# in :func:`resolve_status_char` these concrete per-symbol names are what's used.
+# The Tasks-plugin standard status names, so `te status --to in-progress` sets `[/]`
+# without memorising glyphs. A vault's custom names (e.g. important [!], migrated
+# [>], journal [*], event [<]) are not baked in here; they load from its plugin
+# data.json via ``vaulttasks.load_status_names`` and merge over these in
+# ``vaulttasks.resolve_status_names``. In :func:`state_predicate` the type words
+# below take precedence on a name clash (so `--state todo` matches the whole TODO
+# type); in :func:`resolve_status_char` these concrete per-symbol names are used.
 DEFAULT_STATUS_NAMES = {
     "todo": " ",
     "in-progress": "/",
     "done": "x",
     "cancelled": "-",
-    "migrated": ">",
-    "important": "!",
-    "journal": "*",
-    "event": "<",
 }
 
 # State words resolved by Tasks-plugin status *type* (vault-independent): each maps
@@ -344,11 +341,11 @@ def state_predicate(states, symbol_names=None):
 
     Each token (case-insensitive for words) is one of: a status-*type* word
     (``open``/``todo``/``in-progress``/``done``/``cancelled``/``non-task``), a
-    named status symbol (``important``/``migrated``/``journal``/``event``, plus
-    anything in ``symbol_names``), or a literal single status character (``/``,
+    named status drawn from ``symbol_names`` (the vault's configured names, e.g.
+    ``important``/``migrated``), or a literal single status character (``/``,
     ``!``, …). Type words win over names on a clash. Raises ``ValueError`` on an
     unknown token. ``symbol_names`` maps a slugified status name to its symbol and
-    defaults to :data:`DEFAULT_STATUS_NAMES`.
+    defaults to the standard :data:`DEFAULT_STATUS_NAMES`.
 
     The returned predicate reads ``taskline.status_type`` lazily, so configure the
     vault's status types (``vaulttasks.configure_taskline_statuses``) before using
@@ -374,9 +371,10 @@ def resolve_status_char(token: str, symbol_names=None) -> str:
     """Resolve a status token to the single checkbox char used to *set* a status.
 
     ``token`` is either a literal single character (returned unchanged, so
-    ``te status --to /`` still works) or a status name (``in-progress``,
-    ``important``, ``done``, …) looked up in ``symbol_names`` (defaults to
-    :data:`DEFAULT_STATUS_NAMES`). Unlike :func:`state_predicate` this must yield
+    ``te status --to /`` still works) or a status name (``in-progress``, ``done``,
+    or a vault-configured name like ``important``) looked up in ``symbol_names``
+    (defaults to the standard :data:`DEFAULT_STATUS_NAMES`). Unlike
+    :func:`state_predicate` this must yield
     exactly one symbol, so only the concrete per-symbol names resolve — a type
     category spanning several symbols is not a valid name here. Raises
     ``ValueError`` on an unknown name.

@@ -12,6 +12,11 @@ import pytest
 
 from ordo import taskline, vaulttasks
 
+# The vault's own statuses, as its Tasks-plugin data.json defines them (the
+# library defaults only carry the standard symbols). The temp vaults here have no
+# data.json, so a test exercising custom symbols configures these by hand.
+VAULT_STATUS_TYPES = {"!": "TODO", ">": "CANCELLED", "*": "NON_TASK", "<": "NON_TASK"}
+
 # pytest's session temp factory, bound per-test by the autouse fixture below so
 # the module-level vault builders create their dirs under pytest's managed root
 # (cleaned on success, kept on failure per tmp_path_retention_policy in pyproject).
@@ -86,8 +91,10 @@ class LoadActiveWalkTest(unittest.TestCase):
 
     def test_status_partition_by_type(self):
         # todo == open/actionable (TODO + IN_PROGRESS, incl important [!]); done ==
-        # the closed complement (DONE, CANCELLED, NON_TASK).
-        taskline.configure_status_types(None)  # _load mocks out the reconfigure
+        # the closed complement (DONE, CANCELLED, NON_TASK). _load mocks out the
+        # reconfigure, so set the vault's custom statuses ([!], [*]) by hand here.
+        taskline.configure_status_types(VAULT_STATUS_TYPES)
+        self.addCleanup(taskline.configure_status_types)
         root = _vault(
             {
                 "Daily/x.md": "- [ ] todo 🆔 t00000\n- [/] prog 🆔 p00000\n"

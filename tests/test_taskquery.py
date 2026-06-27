@@ -222,9 +222,17 @@ class Query(unittest.TestCase):
         self.assertEqual({t.id for t in got}, {"aaaaaa", "dddddd"})
 
 
+# The vault's own statuses, as its Tasks-plugin data.json defines them on top of
+# the standard built-ins — what configure_taskline_statuses/resolve_status_names
+# load at runtime. The library defaults intentionally don't bake these in.
+VAULT_STATUS_TYPES = {"!": "TODO", ">": "CANCELLED", "*": "NON_TASK", "<": "NON_TASK"}
+VAULT_STATUS_NAMES = {**tq.DEFAULT_STATUS_NAMES, "important": "!", "migrated": ">", "journal": "*", "event": "<"}
+
+
 class StateFilter(unittest.TestCase):
     def setUp(self):
-        taskline.configure_status_types(None)  # built-in defaults match the vault
+        taskline.configure_status_types(VAULT_STATUS_TYPES)
+        self.addCleanup(taskline.configure_status_types)
 
     def test_type_word(self):
         pred = tq.state_predicate(["in-progress"])
@@ -236,13 +244,13 @@ class StateFilter(unittest.TestCase):
         self.assertEqual([c for c in " /!x->*<" if pred(c)], [" ", "/", "!"])
 
     def test_named_symbol(self):
-        self.assertTrue(tq.state_predicate(["important"])("!"))
-        self.assertFalse(tq.state_predicate(["important"])(" "))
+        self.assertTrue(tq.state_predicate(["important"], VAULT_STATUS_NAMES)("!"))
+        self.assertFalse(tq.state_predicate(["important"], VAULT_STATUS_NAMES)(" "))
 
     def test_cancelled_type_covers_migrated(self):
         pred = tq.state_predicate(["cancelled"])
         self.assertTrue(pred("-"))
-        self.assertTrue(pred(">"))  # migrated is CANCELLED type
+        self.assertTrue(pred(">"))  # migrated is CANCELLED type (from the vault config)
 
     def test_raw_char_preserves_case(self):
         pred = tq.state_predicate(["X"])
@@ -250,7 +258,7 @@ class StateFilter(unittest.TestCase):
         self.assertFalse(pred("x"))
 
     def test_multiple_states_or(self):
-        pred = tq.state_predicate(["in-progress", "important"])
+        pred = tq.state_predicate(["in-progress", "important"], VAULT_STATUS_NAMES)
         self.assertEqual([c for c in " /!x" if pred(c)], ["/", "!"])
 
     def test_unknown_token_raises(self):
@@ -270,12 +278,12 @@ class StateFilter(unittest.TestCase):
         ]
         got = tq.query(corpus, today=TODAY, state_match=tq.state_predicate(["open"]))
         self.assertEqual({t.id for t in got}, {"aaaaaa", "bbbbbb", "cccccc"})
-        got = tq.query(corpus, today=TODAY, state_match=tq.state_predicate(["important"]))
+        got = tq.query(corpus, today=TODAY, state_match=tq.state_predicate(["important"], VAULT_STATUS_NAMES))
         self.assertEqual({t.id for t in got}, {"cccccc"})
 
     def test_resolve_status_char_name_and_char(self):
         self.assertEqual(tq.resolve_status_char("in-progress"), "/")
-        self.assertEqual(tq.resolve_status_char("important"), "!")
+        self.assertEqual(tq.resolve_status_char("important", VAULT_STATUS_NAMES), "!")
         self.assertEqual(tq.resolve_status_char("done"), "x")
         self.assertEqual(tq.resolve_status_char("/"), "/")  # a literal char passes through
 
@@ -441,7 +449,8 @@ class TaskToDict(unittest.TestCase):
         self.assertEqual(d["tags"], ["#p/beta", "#t1"])
 
     def test_state_field_is_status_type_word(self):
-        taskline.configure_status_types(None)
+        taskline.configure_status_types(VAULT_STATUS_TYPES)
+        self.addCleanup(taskline.configure_status_types)
         self.assertEqual(task("- [/] x").state, "in-progress")
         self.assertEqual(task("- [!] x").state, "todo")
         self.assertEqual(task("- [>] x").state, "cancelled")
