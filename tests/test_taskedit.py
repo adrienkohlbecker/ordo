@@ -1,18 +1,8 @@
-"""Unit tests for the pure target-resolution logic in taskedit.py.
+"""Unit tests for the pure target-resolution logic in taskedit.py."""
 
-Run with `mise run test`, or `python3 -m unittest` from the project root.
-"""
-
-import os
-import sys
 import unittest
 
-# This file lives at <root>/_mise/tests/; the shared lib is at <root>/_mise/lib.
-_DOT_MISE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(_DOT_MISE, "lib"))
-
-import taskedit  # noqa: E402
-import taskline  # noqa: E402
+from ordo import taskedit, taskline
 
 
 def task(line, *, file, line_no):

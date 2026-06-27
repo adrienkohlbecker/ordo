@@ -1,156 +1,7 @@
-#!/usr/bin/env -S uv run --quiet python
-#MISE description="Edit tasks: set metadata, complete, cancel, supersede, or set status — by ref or 🆔, single or batched"
-#MISE alias=["te"]
-# >>> generated usage spec — run `mise run gen-usage` after editing argparse >>>
-#USAGE cmd set {
-#USAGE   help "change task metadata"
-#USAGE   arg "[REF]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
-#USAGE   flag "--id" {
-#USAGE     help "target a task by 🆔 (repeatable)"
-#USAGE     var #true
-#USAGE     arg "<ID>"
-#USAGE   }
-#USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
-#USAGE   flag "--dry-run" help="preview without writing" default=#false
-#USAGE   flag "--today" {
-#USAGE     help "override today's date for ✅/❌ stamps (back-dating/testing)"
-#USAGE     arg "<YYYY-MM-DD>"
-#USAGE   }
-#USAGE   flag "--add-tag" {
-#USAGE     help "add a tag (repeatable)"
-#USAGE     var #true
-#USAGE     arg "<TAG>"
-#USAGE   }
-#USAGE   flag "--remove-tag" {
-#USAGE     help "remove a tag (repeatable)"
-#USAGE     var #true
-#USAGE     arg "<TAG>"
-#USAGE   }
-#USAGE   flag "--priority" {
-#USAGE     help "set or clear priority"
-#USAGE     arg "<priority>" {
-#USAGE       choices "highest" "high" "medium" "low" "lowest" "none"
-#USAGE     }
-#USAGE   }
-#USAGE   flag "--start" {
-#USAGE     help "🛫 start date"
-#USAGE     arg "<DATE|none>"
-#USAGE   }
-#USAGE   flag "--scheduled" {
-#USAGE     help "⏳ scheduled date"
-#USAGE     arg "<DATE|none>"
-#USAGE   }
-#USAGE   flag "--due" {
-#USAGE     help "📅 due date"
-#USAGE     arg "<DATE|none>"
-#USAGE   }
-#USAGE   flag "--created" {
-#USAGE     help "➕ created date"
-#USAGE     arg "<DATE|none>"
-#USAGE   }
-#USAGE   flag "--cancelled" {
-#USAGE     help "❌ cancelled date"
-#USAGE     arg "<DATE|none>"
-#USAGE   }
-#USAGE   flag "--set-id" {
-#USAGE     help "set/clear the 🆔 task id"
-#USAGE     arg "<ID|none>"
-#USAGE   }
-#USAGE   flag "--recurrence" {
-#USAGE     help "🔁 recurrence rule"
-#USAGE     arg "<RULE|none>"
-#USAGE   }
-#USAGE   flag "--on-completion" {
-#USAGE     help "🏁 on-completion action"
-#USAGE     arg "<on-completion>" {
-#USAGE       choices "delete" "keep" "none"
-#USAGE     }
-#USAGE   }
-#USAGE   flag "--add-depends" {
-#USAGE     help "⛔ add dependency id (repeatable)"
-#USAGE     var #true
-#USAGE     arg "<ID>"
-#USAGE   }
-#USAGE   flag "--remove-depends" {
-#USAGE     help "⛔ remove dependency id (repeatable)"
-#USAGE     var #true
-#USAGE     arg "<ID>"
-#USAGE   }
-#USAGE }
-#USAGE cmd complete {
-#USAGE   help "mark done, stamp ✅"
-#USAGE   arg "[REF]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
-#USAGE   flag "--id" {
-#USAGE     help "target a task by 🆔 (repeatable)"
-#USAGE     var #true
-#USAGE     arg "<ID>"
-#USAGE   }
-#USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
-#USAGE   flag "--dry-run" help="preview without writing" default=#false
-#USAGE   flag "--today" {
-#USAGE     help "override today's date for ✅/❌ stamps (back-dating/testing)"
-#USAGE     arg "<YYYY-MM-DD>"
-#USAGE   }
-#USAGE   flag "--toggle" help="toggle done/undone" default=#false
-#USAGE   flag "--undo" help="reopen to [ ], remove ✅" default=#false
-#USAGE }
-#USAGE cmd cancel {
-#USAGE   help "mark cancelled [-], stamp ❌"
-#USAGE   arg "[REF]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
-#USAGE   flag "--id" {
-#USAGE     help "target a task by 🆔 (repeatable)"
-#USAGE     var #true
-#USAGE     arg "<ID>"
-#USAGE   }
-#USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
-#USAGE   flag "--dry-run" help="preview without writing" default=#false
-#USAGE   flag "--today" {
-#USAGE     help "override today's date for ✅/❌ stamps (back-dating/testing)"
-#USAGE     arg "<YYYY-MM-DD>"
-#USAGE   }
-#USAGE   flag "--undo" help="reopen to [ ], remove ❌" default=#false
-#USAGE }
-#USAGE cmd supersede {
-#USAGE   help "mark duplicate [>], stamp ❌"
-#USAGE   arg "[REF]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
-#USAGE   flag "--id" {
-#USAGE     help "target a task by 🆔 (repeatable)"
-#USAGE     var #true
-#USAGE     arg "<ID>"
-#USAGE   }
-#USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
-#USAGE   flag "--dry-run" help="preview without writing" default=#false
-#USAGE   flag "--today" {
-#USAGE     help "override today's date for ✅/❌ stamps (back-dating/testing)"
-#USAGE     arg "<YYYY-MM-DD>"
-#USAGE   }
-#USAGE   flag "--undo" help="reopen to [ ], remove ❌" default=#false
-#USAGE }
-#USAGE cmd status {
-#USAGE   help "set a status by char or name"
-#USAGE   arg "[REF]..." help="task ref(s) <vault-path>:<line>" required=#false var=#true var_min=0
-#USAGE   flag "--id" {
-#USAGE     help "target a task by 🆔 (repeatable)"
-#USAGE     var #true
-#USAGE     arg "<ID>"
-#USAGE   }
-#USAGE   flag "--stdin" help="read refs/ids from stdin (first tab-column of each line)" default=#false
-#USAGE   flag "--dry-run" help="preview without writing" default=#false
-#USAGE   flag "--today" {
-#USAGE     help "override today's date for ✅/❌ stamps (back-dating/testing)"
-#USAGE     arg "<YYYY-MM-DD>"
-#USAGE   }
-#USAGE   flag "--to" {
-#USAGE     help "status char or name (e.g. / or in-progress, ! or important)"
-#USAGE     required #true
-#USAGE     arg "<STATUS>"
-#USAGE   }
-#USAGE }
-# <<< end generated usage spec <<<
 """The single task-editing CLI. Targets one or many tasks by ref or 🆔 and edits
-them via a subcommand. The pure logic lives in ``lib/taskline.py`` (line edits)
-and ``lib/vault.py`` (safe read-modify-write); ids resolve through
-``lib/vaulttasks.py`` + ``lib/taskquery.py`` (the same index ``tq`` uses).
+them via a subcommand. The pure logic lives in ``ordo.taskline`` (line edits)
+and ``ordo.vault`` (safe read-modify-write); ids resolve through
+``ordo.vaulttasks`` + ``ordo.taskquery`` (the same index ``tq`` uses).
 
 Subcommands:
     set         change Tasks-plugin metadata (tags, priority, dates, id, …)
@@ -166,11 +17,11 @@ line — pipes straight from ``mise run tq`` or ``tq --fields id``). A ref is
 or carried by more than one task). ``--dry-run`` previews without writing.
 
     REF=Projects/Example.md:37
-    mise run te -- set $REF --priority high --due 2026-07-01 --add-tag '#blocked'
-    mise run te -- complete --id k3m9p2
-    mise run te -- cancel --id 3x6c54
-    mise run tm -- --duplicate-ids | mise run te -- supersede --stdin
-    mise run tq -- --project alpha --grep draft --fields id | mise run te -- cancel --stdin
+    te set $REF --priority high --due 2026-07-01 --add-tag '#blocked'
+    te complete --id k3m9p2
+    te cancel --id 3x6c54
+    tm --duplicate-ids | te supersede --stdin
+    tq --project alpha --grep draft --fields id | te cancel --stdin
 
 Recurring (🔁) tasks: completing one is refused (exit non-zero, nothing written)
 — the Tasks plugin must roll it to the next occurrence in the Obsidian UI.
@@ -181,18 +32,9 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import os
 import sys
 
-sys.path.insert(0, os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # <root>/_mise/lib
-
-from _bootstrap import PROJECT_ROOT  # noqa: E402
-import taskedit  # noqa: E402
-import taskline  # noqa: E402
-import taskquery  # noqa: E402
-import vault  # noqa: E402
-import vaulttasks  # noqa: E402
+from ordo import taskedit, taskline, taskquery, vault, vaulttasks
 
 
 class UsageError(ValueError):
@@ -212,6 +54,9 @@ def add_targets(p: argparse.ArgumentParser) -> None:
     p.add_argument("--dry-run", action="store_true", help="preview without writing")
     p.add_argument("--today", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat,
                    help="override today's date for ✅/❌ stamps (back-dating/testing)")
+    p.add_argument("--vault", metavar="PATH",
+                   help="Obsidian vault root (default: $ORDO_VAULT, else the "
+                        "current directory)")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -256,9 +101,9 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _load_index() -> dict:
+def _load_index(root: str) -> dict:
     """Build the live id -> [tasks] index (only called when ids need resolving)."""
-    return taskquery.index_by_id(vaulttasks.load_active("all"))
+    return taskquery.index_by_id(vaulttasks.load_active("all", root=root))
 
 
 def stdin_expectations(stdin_lines) -> dict[str, str]:
@@ -282,7 +127,7 @@ def stdin_expectations(stdin_lines) -> dict[str, str]:
     return expect
 
 
-def make_transform(args, today: str):
+def make_transform(args, today: str, root: str):
     if args.cmd == "set":
         ops = [args.add_tag, args.remove_tag, args.priority is not None, args.start,
                args.scheduled, args.due, args.created, args.cancelled, args.task_id,
@@ -308,7 +153,7 @@ def make_transform(args, today: str):
         return lambda line: taskline.apply_status(line, target=target, today=today)
 
     if args.cmd == "status":
-        symbol_names = {**taskquery.DEFAULT_STATUS_NAMES, **vaulttasks.load_status_names()}
+        symbol_names = {**taskquery.DEFAULT_STATUS_NAMES, **vaulttasks.load_status_names(root)}
         char = taskquery.resolve_status_char(args.to, symbol_names)
         return lambda line: taskline.apply_status(line, target=char, today=today)
 
@@ -321,16 +166,17 @@ def main() -> None:
     today = (args.today or datetime.date.today()).isoformat()
 
     try:
-        transform = make_transform(args, today)
-    except (UsageError, ValueError) as exc:
-        # ValueError = an unknown `status --to` name; surface it as a clean
-        # message rather than a traceback.
+        root = vaulttasks.resolve_vault_root(args.vault)
+        transform = make_transform(args, today, root)
+    except (UsageError, ValueError, vaulttasks.VaultError) as exc:
+        # ValueError = an unknown `status --to` name; VaultError = a bad --vault;
+        # surface either as a clean message rather than a traceback.
         sys.exit(str(exc))
     stdin_lines = list(sys.stdin) if args.stdin else []
     expect_ids = stdin_expectations(stdin_lines)
     try:
         refs, id_expectations = taskedit.collect_targets_with_expectations(
-            args.refs, args.ids, stdin_lines, _load_index
+            args.refs, args.ids, stdin_lines, lambda: _load_index(root)
         )
     except (taskedit.TargetError, vaulttasks.VaultError) as exc:
         sys.exit(str(exc))
@@ -341,11 +187,11 @@ def main() -> None:
     for ref in refs:
         try:
             original, edited, _ = vault.edit_task_line(
-                PROJECT_ROOT, ref, transform, dry_run=args.dry_run,
+                root, ref, transform, dry_run=args.dry_run,
                 expect_id=expect_ids.get(ref),
             )
         except FileNotFoundError:
-            print(f"! {ref}\tfile not found under {PROJECT_ROOT}", file=sys.stderr)
+            print(f"! {ref}\tfile not found under {root}", file=sys.stderr)
             failed += 1
             continue
         except (vault.RefError, taskline.TaskLineError) as exc:

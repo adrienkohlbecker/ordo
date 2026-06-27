@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-import taskline
+from ordo import taskline
 
 REF_RE = re.compile(r"^.+:\d+$")
 

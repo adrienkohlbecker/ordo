@@ -1,23 +1,15 @@
 """Unit tests for the I/O layer in vaulttasks.py — the filesystem walk that
 loads active tasks by reading the vault's markdown directly.
-
-Run with `mise run test`, or `python3 -m unittest` from the project root.
 """
 
 import json
 import os
-import sys
 import tempfile
 import unicodedata
 import unittest
 from unittest import mock
 
-# This file lives at <root>/_mise/tests/; the shared lib is at <root>/_mise/lib.
-_DOT_MISE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(_DOT_MISE, "lib"))
-
-import taskline  # noqa: E402
-import vaulttasks  # noqa: E402
+from ordo import taskline, vaulttasks
 
 
 def _vault(files: dict[str, str]) -> str:
@@ -78,7 +70,7 @@ class LoadActiveWalkTest(unittest.TestCase):
         nfd_name = unicodedata.normalize("NFD", "Café")
         root = _vault({f"{nfd_name}/note.md": "- [ ] accented 🆔 aaaaaa\n"})
         task = next(t for t in _load(root) if t.id == "aaaaaa")
-        self.assertEqual(task.file, unicodedata.normalize("NFC", f"Café/note.md"))
+        self.assertEqual(task.file, unicodedata.normalize("NFC", "Café/note.md"))
         self.assertNotIn("Café", task.file)  # not the decomposed form
 
     def test_empty_root_raises_vaulterror(self):

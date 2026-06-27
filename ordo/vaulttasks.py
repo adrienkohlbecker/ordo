@@ -39,8 +39,7 @@ import os
 import re
 import unicodedata
 
-import taskline
-import taskquery
+from ordo import taskline, taskquery
 
 # Canonical active-task exclusions, matched by top-level prefix (intentional —
 # see module docstring; only the vault-root Snippets/ and Archive/ folders).
@@ -63,7 +62,26 @@ class VaultError(RuntimeError):
 
 
 def _project_root() -> str:
-    return os.environ.get("MISE_PROJECT_ROOT") or os.getcwd()
+    return (
+        os.environ.get("ORDO_VAULT")
+        or os.environ.get("MISE_PROJECT_ROOT")
+        or os.getcwd()
+    )
+
+
+def resolve_vault_root(explicit: str | None = None) -> str:
+    """Resolve and validate the Obsidian vault root for a CLI invocation.
+
+    Precedence: an explicit ``--vault`` path, else ``$ORDO_VAULT``, else
+    ``$MISE_PROJECT_ROOT`` (set when run as a vault mise task), else the current
+    working directory. Raises :class:`VaultError` if the result is not an
+    Obsidian vault (no ``.obsidian/``), so a mistargeted run fails loudly rather
+    than walking the wrong tree.
+    """
+    root = os.path.abspath(explicit or _project_root())
+    if not os.path.isdir(os.path.join(root, ".obsidian")):
+        raise VaultError(f"not an Obsidian vault (no .obsidian/ under {root})")
+    return root
 
 
 def _status_entries(root: str | None = None) -> list[dict]:
@@ -148,7 +166,7 @@ def _status_matches(status_char: str, want: str) -> bool:
     return is_open if want == "todo" else not is_open
 
 
-def load_active(status: str = "todo") -> list[taskline.Task]:
+def load_active(status: str = "todo", root: str | None = None) -> list[taskline.Task]:
     """Return active tasks as parsed :class:`taskline.Task` records.
 
     ``status`` is ``"todo"`` (default), ``"done"``, or ``"all"`` (see
@@ -162,8 +180,8 @@ def load_active(status: str = "todo") -> list[taskline.Task]:
     the resolved root is wrong — failing loudly beats silently returning zero
     tasks (which would make every dashboard ``🆔`` resolve as MISSING).
     """
-    configure_taskline_statuses()
-    root = _project_root()
+    root = root or _project_root()
+    configure_taskline_statuses(root)
     notasks_tag = NOTASKS_TAG.lstrip("#")
 
     out: list[taskline.Task] = []

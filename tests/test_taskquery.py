@@ -1,22 +1,12 @@
-"""Unit tests for the pure query/sort/dashboard logic in taskquery.py.
-
-Run with `mise run test`, or `python3 -m unittest` from the project root.
-"""
+"""Unit tests for the pure query/sort/dashboard logic in taskquery.py."""
 
 import os
-import sys
 import tempfile
 import unittest
-from unittest import mock
 
-# This file lives at <root>/_mise/tests/; the shared lib is at <root>/_mise/lib.
-_DOT_MISE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(_DOT_MISE, "lib"))
-
-import taskline  # noqa: E402
-import taskquery as tq  # noqa: E402
-import usagegen  # noqa: E402
-import vaulttasks  # noqa: E402
+from ordo import taskline, vaulttasks
+from ordo import taskquery as tq
+from ordo.cli import query as query_cli
 
 TODAY = "2026-06-14"  # a Sunday (ISO week 2026-W24)
 
@@ -448,10 +438,9 @@ class Validation(unittest.TestCase):
             tq.validate_week_spec("none", TODAY)
 
     def test_tq_run_validates_week_before_loading(self):
-        mod = usagegen.load_module("task-query.py")
-        args = mod.build_parser().parse_args(["--week", "none", "--count"])
+        args = query_cli.build_parser().parse_args(["--week", "none", "--count"])
         with self.assertRaises(ValueError):
-            mod.run(args, TODAY)
+            query_cli.run(args, TODAY)
 
 
 class CreatedInference(unittest.TestCase):

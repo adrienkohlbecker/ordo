@@ -1,6 +1,6 @@
 """Safe read-modify-write of a single task line in a vault file.
 
-Shared by the ``complete`` and ``task-edit`` mise tasks. Resolves a task ref
+Used by the ``te`` (task-edit) CLI. Resolves a task ref
 (``<vault-path>:<line>``), validates the target really is a task line, applies
 a transform to just that line, and writes back preserving the file's newline
 style and trailing newline.
@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 import tempfile
 
-import taskline
+from ordo import taskline
 
 
 class RefError(ValueError):
