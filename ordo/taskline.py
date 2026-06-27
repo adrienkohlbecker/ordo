@@ -653,7 +653,10 @@ def apply_status(line: str, *, target: str, today: str, guard_recurring: bool = 
     for stamp in TERMINAL_STAMPS:
         if stamp != new_stamp:
             body = remove_date(body, stamp)
-    if new_stamp and current != target:
+    if new_stamp and current != target and not re.search(_emoji_pat(new_stamp) + r"\s*" + DATE_PAT, body):
+        # Stamp today only when the new terminal date isn't already present. A
+        # same-type glyph change (x↔X, -↔>) keeps its real completion/cancellation
+        # date instead of having it silently overwritten with today's.
         body = set_date(body, new_stamp, today)
 
     return _normalize_spacing(body) + block_ref

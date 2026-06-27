@@ -550,6 +550,17 @@ class ApplyStatus(unittest.TestCase):
         cancelled = "- [-] Buy milk ❌ 2020-01-01"
         self.assertEqual(self.st(cancelled, "-"), cancelled)
 
+    def test_same_type_glyph_change_keeps_done_date(self):
+        # x -> X is the same status type (DONE); the original ✅ date must not
+        # be overwritten with today's.
+        done = "- [x] Buy milk ✅ 2020-01-01"
+        self.assertEqual(self.st(done, "X"), "- [X] Buy milk ✅ 2020-01-01")
+
+    def test_same_type_glyph_change_keeps_cancelled_date(self):
+        # - -> > is the same status type (CANCELLED); the ❌ date is preserved.
+        cancelled = "- [-] Buy milk ❌ 2020-01-01"
+        self.assertEqual(self.st(cancelled, ">"), "- [>] Buy milk ❌ 2020-01-01")
+
     def test_preserves_block_ref(self):
         out = self.st("- [ ] a #t1 ^r1", "-")
         self.assertEqual(out, "- [-] a #t1 ❌ 2026-06-14 ^r1")
