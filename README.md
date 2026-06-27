@@ -1,0 +1,112 @@
+# ordo — query and edit Obsidian Tasks from the command line
+
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE.md)
+
+**A fast, dependency-light CLI over the [Obsidian Tasks](https://publish.obsidian.md/tasks/) lines in your vault.** It reads the vault's markdown directly — no Obsidian subprocess — so it is quick (~0.15s for a full backlog), understands every task signifier natively (priorities, dates, recurrence, `🆔` ids, `#blocked`/`#example`), and never trips over emoji the way `grep` does.
+
+Three commands:
+
+| Command | Alias of | Does |
+|---|---|---|
+| `tq` | task-query | Filter/sort the active backlog by project, priority, dates, week, state, id |
+| `te` | task-edit  | Edit tasks — set metadata, complete, cancel, supersede, set status — by ref or `🆔` |
+| `tm` | task-maint | Resolve ids, find duplicate ids, check curated dashboards |
+
+> **The name:** an *ordo* is the little booklet that lists, for each day, exactly which offices are to be said — *what to do next, today, in order*. A tool that pulls the day's tasks into a small ordered list is, fittingly, an ordo.
+
+## Install
+
+```bash
+# Any Python 3.11+. `pipx install ordo` works too.
+uv tool install ordo
+
+# If your shell can't find tq/te/tm afterwards:
+uv tool update-shell
+```
+
+This installs three console scripts: `tq`, `te`, `tm`.
+
+## Pointing it at your vault
+
+Every command needs to know which Obsidian vault to operate on. Resolution order:
+
+1. `--vault PATH` (on `tq`/`tm`; on `te` it follows the subcommand, e.g. `te complete --vault PATH …`)
+2. `$ORDO_VAULT`
+3. `$MISE_PROJECT_ROOT` (set automatically when run as a vault `mise` task)
+4. the current working directory
+
+The resolved path must contain an `.obsidian/` directory, or the command fails loudly rather than walking the wrong tree. The simplest setup is to export the vault once:
+
+```bash
+export ORDO_VAULT="$HOME/path/to/Vault"
+tq --count
+```
+
+## Querying — `tq`
+
+With no filters, `tq` prints every active incomplete task as `file:line<TAB>raw` — the `file:line` is a ready reference for `te`, and the raw line carries every signifier inline.
+
+```bash
+tq                                            # the whole active backlog
+tq --project alpha --min-priority high        # one project, urgent only
+tq --due overdue --fields ref,due,priority,description
+tq --week next                                 # scheduled/due/start land next week
+tq --unscheduled --project beta             # backlog not yet on any plan
+tq --state in-progress                         # tasks marked [/]
+tq --count                                     # just the number
+```
+
+**Active set.** `tq` excludes `Snippets/`, `Archive/`, and any note whose frontmatter `tags` include `#notasks` — the same filter the vault's dashboards use.
+
+**Output formats** (leanest first; pick the cheapest that answers the question):
+
+- *default* — `file:line<TAB>raw`
+- `--fields a,b,c` — TSV projection with a header row (`--no-header` to omit, e.g. piping into `te --stdin`)
+- `--json` — compact ndjson, one record per line
+- `--count` — the count only
+
+**Start dates gate visibility.** A task whose `🛫` start date is in the future is hidden by default (it's not yet startable); `--start`/`--week`/`--include-future-start` reveal it.
+
+See `tq --help` for the full filter set (`--tag`, `--effort`, `--recurring`, `--blocked`, `--has-id`, `--scheduled`/`--due`/`--start` date specs, `--grep`, `--exclude-id`, `--sort`).
+
+## Editing — `te`
+
+`te` targets one or many tasks — positional `file:line` refs, `--id` (repeatable, stable `🆔`), and/or `--stdin` — and applies a subcommand. Prefer `--id` over a ref: ids are stable, line numbers drift.
+
+```bash
+te set Projects/Example.md:37 --priority high --due 2026-07-01 --add-tag '#blocked'
+te complete --id k3m9p2
+te cancel --id 3x6c54
+te supersede --id 9f2k1a            # the "mark duplicate" idiom: [>] + ❌ today
+te status --id k3m9p2 --to in-progress
+```
+
+Subcommands: `set` (metadata — tags, priority, dates, id, recurrence, on-completion, depends), `complete` (`--toggle`/`--undo`), `cancel`, `supersede`, `status --to <char|name>`. `--dry-run` previews without writing.
+
+**Batch** by composing with `tq` — `te` reads the first tab-column of each `--stdin` line:
+
+```bash
+tm --duplicate-ids | cut -f2 | te supersede --stdin
+tq --project alpha --grep draft | te cancel --stdin --dry-run
+```
+
+**Recurring (`🔁`) tasks** are never auto-completed: `complete` fails hard (the Tasks plugin must roll the series to its next occurrence in the Obsidian UI). Cancelling an *open* recurring task is allowed (it ends the series).
+
+## Maintenance — `tm`
+
+```bash
+tm --resolve k3m9p2,x7q4wd          # ids -> file:line
+tm --duplicate-ids                  # ids carried by >1 task (break id references)
+tm --check-dashboard Plans/2026-W26.md
+```
+
+`--check-dashboard` parses a curated dashboard's `filter by function ['id', …]` arrays and reports each reference as `OK`/`MISSING`/`DONE`/`CANCELLED`/`MIGRATED`/`DUPLICATE`. Only `MISSING`/`DUPLICATE` are broken references (non-zero exit); `DONE` is expected (dashboards keep completed tasks visible by design).
+
+## Caveat
+
+These commands edit the vault's markdown on disk directly, so avoid running an edit while the same note is open with unsaved changes in Obsidian (its in-memory buffer can re-save over your change).
+
+## Development
+
+Internals, architecture, and the expensive-to-rediscover footguns are documented in [AGENTS.md](AGENTS.md). In short: `mise run setup` after a fresh checkout, `mise run test` for the suite, `mise run check` (lint + tests) before pushing.
