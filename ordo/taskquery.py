@@ -34,7 +34,6 @@ from ordo import taskline
 # ---------------------------------------------------------------------------
 
 _ISO_WEEK_RE = re.compile(r"^(\d{4})-[Ww](\d{1,2})$")
-_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _to_date(iso: str) -> _dt.date:
@@ -81,10 +80,10 @@ def resolve_range(spec: str, today: str) -> tuple[str | None, str | None]:
         lo = lo.strip() or None
         hi = hi.strip() or None
         for side in (lo, hi):
-            if side is not None and not _DATE_RE.match(side):
+            if side is not None and not taskline.DATE_RE.match(side):
                 raise ValueError(f"range bound must be YYYY-MM-DD: {side!r}")
         return lo, hi
-    if _DATE_RE.match(spec):
+    if taskline.DATE_RE.match(spec):
         return spec, spec
     raise ValueError(f"not a date range: {spec!r}")
 
@@ -132,7 +131,7 @@ def match_date(value: str | None, spec: str, today: str) -> bool:
 # and the ``created`` date — and (b) find its task lines. Keeping them here (pure,
 # text-in/data-out) makes the scanning rules unit-testable without touching disk.
 
-_EMBEDDED_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_EMBEDDED_DATE_RE = re.compile(taskline.DATE_PAT)
 # A compact `YYYYMMDD` date, anchored to the start of the note name — the only
 # place this form is a deliberate date stamp (`Misc/20251106-LLM Summary.md`).
 # A bare 8-digit run elsewhere in a name is far more likely coincidental, so it
@@ -150,7 +149,7 @@ _CODE_FENCE_RE = re.compile(r"^(?:[ \t]*>)*[ \t]*([`~]{3,})(.*)$")
 
 def _valid_date(text: str | None) -> str | None:
     """Return ``text`` if it is a real ``YYYY-MM-DD`` calendar date, else ``None``."""
-    if text and _DATE_RE.match(text):
+    if text and taskline.DATE_RE.match(text):
         try:
             _to_date(text)
         except ValueError:

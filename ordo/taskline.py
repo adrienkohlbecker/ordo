@@ -26,7 +26,8 @@ from dataclasses import dataclass, field
 _QUOTE_PREFIX = r"(?:[ \t]*> ?)*[ \t]*"
 _LIST_MARKER = r"(?:[-*+]|\d+[.)])"
 TASK_LINE_RE = re.compile(r"^" + _QUOTE_PREFIX + _LIST_MARKER + r" \[.\] ")
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+DATE_PAT = r"\d{4}-\d{2}-\d{2}"
+DATE_RE = re.compile("^" + DATE_PAT + "$")
 _OPT_VS = "\ufe0f?"
 
 # Priority levels, ordered most → least urgent. This single declaration is the
@@ -88,7 +89,6 @@ _TAG_CHARS = r"\w/-"
 _SIGNIFIER_CHARS = PRIORITY_EMOJI + "🔁🛫⏳⌛📅➕✅❌🆔⛔🏁"
 SIGNIFIER_RE = re.compile(r"[" + _SIGNIFIER_CHARS + r"]")
 
-_DATE_PAT = r"\d{4}-\d{2}-\d{2}"
 _ID_PAT = r"[" + ID_CHARS + r"]+"
 _DEPENDS_PAT = r"[," + ID_CHARS + r"]+"
 # A recurrence rule runs until the next signifier. It may contain spaces but
@@ -107,7 +107,7 @@ _RECURRENCE_PAT = r"[^" + _SIGNIFIER_CHARS + r"\^]*[^" + _SIGNIFIER_CHARS + r"\^
 # doesn't break the run and silently drop the surrounding dates.
 _META_TOKEN_RES = (
     re.compile(r"[" + PRIORITY_EMOJI + r"]" + _OPT_VS),
-    re.compile(r"[🛫⏳⌛📅➕✅❌]" + _OPT_VS + r"\s+" + _DATE_PAT),
+    re.compile(r"[🛫⏳⌛📅➕✅❌]" + _OPT_VS + r"\s+" + DATE_PAT),
     re.compile(re.escape(ID_EMOJI) + _OPT_VS + r"\s+" + _ID_PAT),
     re.compile(re.escape(DEPENDS_EMOJI) + _OPT_VS + r"\s+" + _DEPENDS_PAT),
     re.compile(re.escape(ON_COMPLETION_EMOJI) + _OPT_VS + r"\s+\S+"),
@@ -306,11 +306,11 @@ def _set_signifier(body: str, emoji: str, value: str, value_pat: str) -> str:
 
 
 def remove_date(body: str, emoji: str) -> str:
-    return _remove_signifier(body, emoji, _DATE_PAT)
+    return _remove_signifier(body, emoji, DATE_PAT)
 
 
 def set_date(body: str, emoji: str, date: str) -> str:
-    return _set_signifier(body, emoji, date, _DATE_PAT)
+    return _set_signifier(body, emoji, date, DATE_PAT)
 
 
 def remove_scheduled_date(body: str) -> str:
@@ -565,7 +565,7 @@ def parse(line: str, *, file: str | None = None, line_no: int | None = None) -> 
     meta = "" if start is None else content[start:]
     description = re.sub(r"\s{2,}", " ", TAG_RE.sub("", desc_part)).strip()
 
-    def value(emoji: str, pat: str = _DATE_PAT) -> str | None:
+    def value(emoji: str, pat: str = DATE_PAT) -> str | None:
         m = re.search(_emoji_pat(emoji) + r"\s*(" + pat + r")", meta)
         return m.group(1) if m else None
 
