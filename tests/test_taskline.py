@@ -718,8 +718,8 @@ class VaultEditTaskLine(unittest.TestCase):
         self.assertEqual(mode, 0o640)
 
     def test_symlinked_target_refused(self):
-        # The final component is a symlink (here pointing outside the vault): the
-        # O_NOFOLLOW open refuses it rather than reading/writing through it.
+        # The target is a symlink pointing outside the vault: resolve_within
+        # realpath-resolves it, sees it escapes the root, and refuses.
         root, _ = self._write("- [ ] a\n")
         outside = str(self._tmp_factory.mktemp("outside"))
         secret = os.path.join(outside, "secret.md")
@@ -733,8 +733,9 @@ class VaultEditTaskLine(unittest.TestCase):
             self.assertEqual(fh.read(), "- [ ] leak\n")
 
     def test_symlinked_parent_dir_refused(self):
-        # A parent component is a symlink: the component walk refuses to traverse
-        # it, so the write can't be redirected outside the vault.
+        # A parent component is a symlink pointing outside the vault: realpath
+        # resolution lands the target outside the root, so resolve_within refuses
+        # it and the write can't be redirected out of the vault.
         root, _ = self._write("- [ ] a\n")
         outside = str(self._tmp_factory.mktemp("outside"))
         with open(os.path.join(outside, "note.md"), "w", encoding="utf-8") as fh:
