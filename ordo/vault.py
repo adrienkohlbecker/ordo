@@ -27,7 +27,11 @@ def split_ref(ref: str) -> tuple[str, int]:
         # e.g. a stray ":5" token piped via --stdin — would otherwise resolve to
         # the vault root and raise an opaque IsADirectoryError on open.
         raise RefError(f"ref must be '<path>:<line>', got: {ref!r}")
-    if not line.isdigit():
+    if not (line.isascii() and line.isdigit()):
+        # str.isdigit() is True for non-ASCII digits (², ⑤) that int() then
+        # rejects with a bare ValueError; refs may arrive from an untrusted
+        # --stdin pipe, so keep the grammar to plain ASCII digits and fail as a
+        # RefError the per-ref handler can catch.
         raise RefError(f"ref line must be a number, got: {ref!r}")
     return path, int(line)
 

@@ -672,6 +672,13 @@ class VaultEditTaskLine(unittest.TestCase):
         with self.assertRaises(vault.RefError):
             vault.edit_task_line(root, ":1", lambda ln: ln)
 
+    def test_non_ascii_digit_ref_rejected(self):
+        # str.isdigit() accepts ² but int() rejects it; the ref grammar must
+        # reject it as a RefError, not crash with a bare ValueError.
+        root, path = self._write("- [ ] a\n")
+        with self.assertRaises(vault.RefError):
+            vault.edit_task_line(root, f"{path}:²", lambda ln: ln)
+
     def test_atomic_write_leaves_no_temp_file(self):
         root, path = self._write("- [ ] a\n")
         vault.edit_task_line(root, f"{path}:1", lambda ln: taskline.set_status(ln, "x"))
