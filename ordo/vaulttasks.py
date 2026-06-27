@@ -79,24 +79,44 @@ def resolve_vault_root(explicit: str | None = None) -> str:
     return root
 
 
-def _status_entries(root: str | None = None) -> list[dict]:
-    """The Tasks plugin's status definitions (core + custom), or ``[]`` if absent.
+def _load_plugin_data(root: str | None = None) -> dict:
+    """The Tasks plugin's ``data.json`` as a dict, or ``{}`` if absent/malformed.
 
-    A single source for both the symbol→type and name→symbol views below; a
-    missing or malformed ``data.json`` yields ``[]`` so the callers fall back to
-    taskline's built-in defaults rather than raising.
+    The single read of the plugin config, shared by the status views and the
+    global-filter lookup below. A missing or unreadable file or invalid JSON
+    yields ``{}`` so callers fall back to their defaults rather than raising.
+    OSError covers a missing/unreadable file (FileNotFoundError is a subclass);
+    JSONDecodeError covers malformed JSON.
     """
     path = os.path.join(root or _project_root(), TASKS_PLUGIN_CONFIG)
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
     except (OSError, json.JSONDecodeError):
-        # OSError covers a missing/unreadable file (FileNotFoundError is a
-        # subclass); JSONDecodeError covers malformed JSON. Either way, fall back
-        # to taskline's built-in defaults rather than raising.
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _status_entries(root: str | None = None) -> list[dict]:
+    """The Tasks plugin's status definitions (core + custom), or ``[]`` if absent.
+
+    A single source for both the symbol→type and name→symbol views below.
+    """
+    settings = _load_plugin_data(root).get("statusSettings", {})
+    if not isinstance(settings, dict):
         return []
-    settings = data.get("statusSettings", {})
     return [*settings.get("coreStatuses", []), *settings.get("customStatuses", [])]
+
+
+def load_global_filter(root: str | None = None) -> str:
+    """The Tasks plugin's global filter, or ``""`` when unset.
+
+    When non-empty (e.g. ``#task``), only checkbox lines that contain it are real
+    tasks — ordinary markdown checkboxes are ignored, matching the plugin's
+    behaviour. Empty (the plugin default) leaves every checkbox line a task.
+    """
+    gf = _load_plugin_data(root).get("globalFilter", "")
+    return gf.strip() if isinstance(gf, str) else ""
 
 
 def _valid_symbol_entries(root: str | None = None):
@@ -205,6 +225,7 @@ def load_active(status: str = "todo", root: str | None = None) -> list[taskline.
     """
     root = root or _project_root()
     configure_taskline_statuses(root)
+    global_filter = load_global_filter(root)
     notasks_tag = NOTASKS_TAG.lstrip("#")
 
     out: list[taskline.Task] = []
@@ -230,6 +251,10 @@ def load_active(status: str = "todo", root: str | None = None) -> list[taskline.
             continue
         inferred_created = taskquery.created_from_filename(relpath) or taskquery.frontmatter_created(meta)
         for line_no, line in taskquery.iter_task_lines(text):
+            if global_filter and global_filter not in line:
+                # The plugin's global filter: a checkbox line counts as a task
+                # only if it carries the filter; otherwise it's a plain checkbox.
+                continue
             task = taskline.parse(line, file=relpath, line_no=line_no)
             if not _status_matches(task.status, status):
                 continue

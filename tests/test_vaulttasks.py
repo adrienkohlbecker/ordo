@@ -237,5 +237,24 @@ class StatusConfigTest(unittest.TestCase):
         self.assertEqual(vaulttasks.load_status_names(_mktemp()), {})
 
 
+class GlobalFilterTest(unittest.TestCase):
+    """When the plugin sets a global filter, only matching checkbox lines load."""
+
+    def _vault_with_filter(self, gf: str) -> str:
+        root = _vault({"Daily/x.md": "- [ ] tagged #task 🆔 keep01\n- [ ] untagged 🆔 drop01\n"})
+        os.makedirs(os.path.join(root, ".obsidian", "plugins", "obsidian-tasks-plugin"))
+        with open(os.path.join(root, vaulttasks.TASKS_PLUGIN_CONFIG), "w") as fh:
+            fh.write(json.dumps({"globalFilter": gf}))
+        return root
+
+    def test_filter_excludes_lines_without_the_tag(self):
+        ids = {t.id for t in _load(self._vault_with_filter("#task"))}
+        self.assertEqual(ids, {"keep01"})
+
+    def test_empty_filter_keeps_every_checkbox(self):
+        ids = {t.id for t in _load(self._vault_with_filter(""))}
+        self.assertEqual(ids, {"keep01", "drop01"})
+
+
 if __name__ == "__main__":
     unittest.main()
