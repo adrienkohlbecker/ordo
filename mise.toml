@@ -1,0 +1,46 @@
+[tools]
+python = "3.14"
+uv = "0.11.16"
+
+[env]
+# Auto-create and activate .venv so `pytest` / `tq` / `te` / `tm` resolve to the
+# project venv while inside this directory.
+_.python.venv = { path = ".venv", create = true }
+
+[tasks.setup]
+description = "Locked editable install with dev deps into .venv (what CI uses)"
+run = "uv sync --locked"
+sources = ["pyproject.toml", "uv.lock"]
+outputs = { auto = true }
+
+[tasks.test]
+description = "Run the pytest suite"
+depends = ["setup"]
+run = "pytest -q"
+
+[tasks.lint]
+description = "Check lint (ruff)"
+depends = ["setup"]
+run = "ruff check ."
+
+[tasks.fix]
+description = "Auto-fix lint findings"
+depends = ["setup"]
+run = "ruff check --fix ."
+
+[tasks.check]
+description = "Full local validation: lint + tests (run before pushing)"
+depends = ["setup"]
+run = ["ruff check .", "pytest -q"]
+
+[tasks.build]
+description = "Build sdist and wheel into dist/ and validate metadata"
+run = ["rm -rf dist", "uv build", "uv run --locked --only-group release twine check --strict dist/*"]
+
+[tasks.install]
+description = "(Re)install the global tq/te/tm CLIs from this checkout (editable)"
+run = "uv tool install --editable . --force"
+
+[tasks.uninstall]
+description = "Remove the global tq/te/tm CLIs"
+run = "uv tool uninstall ordo"
