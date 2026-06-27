@@ -99,13 +99,24 @@ def _status_entries(root: str | None = None) -> list[dict]:
     return [*settings.get("coreStatuses", []), *settings.get("customStatuses", [])]
 
 
+def _valid_symbol_entries(root: str | None = None):
+    """Yield ``(symbol, entry)`` for plugin status entries with a 1-char symbol.
+
+    The single place the symbol-validity rule lives, shared by the type and name
+    views below so it can't drift between them.
+    """
+    for status in _status_entries(root):
+        symbol = status.get("symbol")
+        if isinstance(symbol, str) and len(symbol) == 1:
+            yield symbol, status
+
+
 def load_status_types(root: str | None = None) -> dict[str, str]:
     """Return checkbox symbol -> Tasks status type from the plugin config."""
     out: dict[str, str] = {}
-    for status in _status_entries(root):
-        symbol = status.get("symbol")
+    for symbol, status in _valid_symbol_entries(root):
         typ = status.get("type")
-        if isinstance(symbol, str) and len(symbol) == 1 and isinstance(typ, str):
+        if isinstance(typ, str):
             out[symbol] = typ
     return out
 
@@ -120,10 +131,9 @@ def load_status_names(root: str | None = None) -> dict[str, str]:
     :data:`taskquery.DEFAULT_STATUS_NAMES`.
     """
     out: dict[str, str] = {}
-    for status in _status_entries(root):
-        symbol = status.get("symbol")
+    for symbol, status in _valid_symbol_entries(root):
         name = status.get("name")
-        if isinstance(symbol, str) and len(symbol) == 1 and isinstance(name, str) and name.strip():
+        if isinstance(name, str) and name.strip():
             out[re.sub(r"\s+", "-", name.strip().lower())] = symbol
     return out
 
