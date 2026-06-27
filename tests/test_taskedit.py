@@ -23,6 +23,11 @@ def load_fail():
     raise AssertionError("load_index must not be called when there are no ids")
 
 
+def collect(*args):
+    """The refs half of collect_targets_with_expectations (its order/dedup contract)."""
+    return taskedit.collect_targets_with_expectations(*args)[0]
+
+
 class IsRef(unittest.TestCase):
     def test_plain_ref(self):
         self.assertTrue(taskedit.is_ref("Projects/Example.md:37"))
@@ -67,11 +72,11 @@ class ResolveId(unittest.TestCase):
 
 class CollectTargets(unittest.TestCase):
     def test_positional_refs_only_no_index_load(self):
-        out = taskedit.collect_targets(["Projects/Example.md:37"], [], (), load_fail)
+        out = collect(["Projects/Example.md:37"], [], (), load_fail)
         self.assertEqual(out, ["Projects/Example.md:37"])
 
     def test_explicit_id_resolved(self):
-        out = taskedit.collect_targets([], ["aaaaaa"], (), lambda: INDEX)
+        out = collect([], ["aaaaaa"], (), lambda: INDEX)
         self.assertEqual(out, ["Daily/x.md:3"])
 
     def test_explicit_id_returns_expectation(self):
@@ -84,15 +89,15 @@ class CollectTargets(unittest.TestCase):
             "Daily/2026-06-14 Sun.md:36\t- [ ] slides",
             "Projects/Example.md:37\t- [ ] proofread",
         ]
-        out = taskedit.collect_targets([], [], lines, load_fail)
+        out = collect([], [], lines, load_fail)
         self.assertEqual(out, ["Daily/2026-06-14 Sun.md:36", "Projects/Example.md:37"])
 
     def test_stdin_bare_ids(self):
-        out = taskedit.collect_targets([], [], ["aaaaaa\n"], lambda: INDEX)
+        out = collect([], [], ["aaaaaa\n"], lambda: INDEX)
         self.assertEqual(out, ["Daily/x.md:3"])
 
     def test_mixed_sources_dedupe_preserves_order(self):
-        out = taskedit.collect_targets(
+        out = collect(
             ["Projects/Example.md:37"],
             ["aaaaaa"],
             ["Projects/Example.md:37\t- [ ] dup ref"],  # same ref again
@@ -101,28 +106,28 @@ class CollectTargets(unittest.TestCase):
         self.assertEqual(out, ["Projects/Example.md:37", "Daily/x.md:3"])
 
     def test_blank_stdin_lines_skipped(self):
-        out = taskedit.collect_targets(["Projects/Example.md:37"], [], ["\n", "  \n"], load_fail)
+        out = collect(["Projects/Example.md:37"], [], ["\n", "  \n"], load_fail)
         self.assertEqual(out, ["Projects/Example.md:37"])
 
     def test_no_targets_raises(self):
         with self.assertRaises(taskedit.TargetError):
-            taskedit.collect_targets([], [], (), load_fail)
+            collect([], [], (), load_fail)
 
     def test_index_not_loaded_without_ids(self):
         # load_fail asserts if called; refs-only path must not touch the index
-        taskedit.collect_targets(["a.md:1"], [], ["b.md:2\tx"], load_fail)
+        collect(["a.md:1"], [], ["b.md:2\tx"], load_fail)
 
     def test_header_token_becomes_failing_id(self):
         # a leaked '--fields' header ('id') is treated as an id and errors clearly
         with self.assertRaises(taskedit.TargetError):
-            taskedit.collect_targets([], [], ["id\n", "aaaaaa\n"], lambda: INDEX)
+            collect([], [], ["id\n", "aaaaaa\n"], lambda: INDEX)
 
     def test_non_id_non_ref_token_rejected(self):
         # a stray prose/header line (spaces, punctuation) is rejected up front,
         # not routed into id resolution as a phantom id
         for bad in ["## My Heading\n", "Projects/Example.md\n", "some prose line\n"]:
             with self.subTest(bad=bad), self.assertRaises(taskedit.TargetError):
-                taskedit.collect_targets([], [], [bad], load_fail)
+                collect([], [], [bad], load_fail)
 
 
 if __name__ == "__main__":

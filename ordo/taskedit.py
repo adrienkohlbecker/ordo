@@ -48,10 +48,15 @@ def resolve_id(task_id: str, index: dict) -> str:
 
 
 def collect_targets_with_expectations(positional, explicit_ids, stdin_lines, load_index):
-    """Resolve targets to ``(refs, expected_ids)``.
+    """Resolve all target sources to ``(refs, expected_ids)``.
 
-    ``expected_ids`` maps refs resolved from ids to the stable id used for that
-    resolution, so the final file edit can detect line drift.
+    ``positional`` and ``explicit_ids`` are the CLI's ``REF``/``--id`` values;
+    ``stdin_lines`` is an iterable of raw lines (empty if ``--stdin`` was not
+    given); ``load_index`` is a zero-arg callable returning the id index, invoked
+    *only* when there is at least one id to resolve (so ref-only runs do no I/O).
+    ``refs`` is deduped and order-preserving; ``expected_ids`` maps each ref
+    resolved from an id to the stable id, so the final file edit can detect line
+    drift. Raises :class:`TargetError` if nothing resolves.
     """
     tokens = list(positional)
     for raw in stdin_lines:
@@ -81,16 +86,3 @@ def collect_targets_with_expectations(positional, explicit_ids, stdin_lines, loa
     if not refs:
         raise TargetError("no targets: pass a ref, --id, or --stdin")
     return list(dict.fromkeys(refs)), expected
-
-
-def collect_targets(positional, explicit_ids, stdin_lines, load_index) -> list[str]:
-    """Resolve all target sources to a deduped, order-preserving list of refs.
-
-    ``positional`` and ``explicit_ids`` are the CLI's ``REF``/``--id`` values;
-    ``stdin_lines`` is an iterable of raw lines (empty if ``--stdin`` was not
-    given); ``load_index`` is a zero-arg callable returning the id index, invoked
-    *only* when there is at least one id to resolve (so ref-only runs do no I/O).
-    Raises :class:`TargetError` if nothing resolves.
-    """
-    refs, _ = collect_targets_with_expectations(positional, explicit_ids, stdin_lines, load_index)
-    return refs
