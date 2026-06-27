@@ -78,6 +78,10 @@ def check_dashboard(path: str, root: str) -> int:
     full = vault.resolve_within(root, path)
     if not os.path.exists(full):
         raise vault.RefError(f"dashboard not found: {path}")
+    if not os.path.isfile(full):
+        # An in-vault directory (or an empty path resolving to the root) would
+        # otherwise reach read_text and raise a raw IsADirectoryError traceback.
+        raise vault.RefError(f"dashboard is not a file: {path}")
     if os.path.getsize(full) > DASHBOARD_MAX_BYTES:
         raise vault.RefError(f"dashboard too large: {path}")
     text = Path(full).read_text(encoding="utf-8")
