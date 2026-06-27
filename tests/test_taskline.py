@@ -213,6 +213,12 @@ class Dates(unittest.TestCase):
             with self.assertRaises(TaskLineError):
                 edit(DONE, due=bad)
 
+    def test_impossible_calendar_date_raises(self):
+        # Format-valid but not a real date — must not reach the vault.
+        for bad in ("2026-02-30", "2026-13-01", "2026-00-10"):
+            with self.subTest(bad=bad), self.assertRaises(TaskLineError):
+                edit(DONE, due=bad)
+
 
 class MoreDates(unittest.TestCase):
     def test_created_set_and_remove(self):

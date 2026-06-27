@@ -20,6 +20,7 @@ done date is owned by the completion logic (:func:`apply_completion`), not
 
 from __future__ import annotations
 
+import datetime as _dt
 import re
 from dataclasses import dataclass, field
 
@@ -456,6 +457,12 @@ def apply_edits(
         if value == "none":
             body = remove_scheduled_date(body) if kind == "scheduled" else remove_date(body, emoji)
         elif DATE_RE.match(value):
+            # DATE_RE only checks the shape; reject format-valid but impossible
+            # dates (2026-02-30, 2026-13-01) so they never reach the vault.
+            try:
+                _dt.date.fromisoformat(value)
+            except ValueError:
+                raise TaskLineError(f"{kind} is not a real calendar date: {value!r}") from None
             body = set_scheduled_date(body, value) if kind == "scheduled" else set_date(body, emoji, value)
         else:
             raise TaskLineError(f"{kind} must be YYYY-MM-DD or 'none', got: {value!r}")
