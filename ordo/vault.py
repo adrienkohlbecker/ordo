@@ -115,6 +115,11 @@ def edit_task_line(root, ref, transform, *, dry_run=False, expect_id=None):
     edited = transform(original)
     written = False
     if edited != original and not dry_run:
+        # Re-check containment right before the write: a parent component could
+        # have been swapped to a symlink since the initial resolve (TOCTOU), which
+        # would otherwise let the temp file + rename land outside the vault.
+        if resolve_within(root, path) != abs_path:
+            raise RefError(f"{path} moved out of the vault root since it was resolved")
         lines[line_no - 1] = edited
         out = newline.join(lines) + (newline if had_trailing else "")
         _atomic_write(abs_path, out)
