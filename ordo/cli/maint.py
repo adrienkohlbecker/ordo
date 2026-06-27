@@ -40,6 +40,8 @@ def build_parser() -> argparse.ArgumentParser:
         description=__doc__,
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        # Freeze the option contract for scripted use (see tq's build_parser).
+        allow_abbrev=False,
     )
     p.add_argument("--version", action="version", version=f"%(prog)s (ordo {__version__})")
     # tm's three operations are a required mutually-exclusive flag group rather

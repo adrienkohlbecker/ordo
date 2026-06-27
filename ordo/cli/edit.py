@@ -85,7 +85,13 @@ vault root: --vault, else $ORDO_VAULT, else $MISE_PROJECT_ROOT, else the cwd
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="te", description=__doc__, epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter
+        prog="te",
+        description=__doc__,
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        # Freeze the option contract for scripted use (see tq's build_parser);
+        # subparsers don't inherit it, so each add_parser repeats allow_abbrev.
+        allow_abbrev=False,
     )
     p.add_argument("--version", action="version", version=f"%(prog)s (ordo {__version__})")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -95,6 +101,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="change task metadata",
         description="Change Tasks-plugin metadata (tags, priority, dates, id, "
         "recurrence, on-completion, dependencies) on the target task(s).",
+        allow_abbrev=False,
     )
     add_targets(s)
     s.add_argument("--add-tag", action="append", metavar="TAG", help="add a tag (repeatable)")
@@ -118,6 +125,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="mark done, stamp ✅",
         description="Mark the target(s) done ([x]) and stamp ✅ today. Refused on a "
         "recurring (🔁) task — roll it in the Obsidian UI instead.",
+        allow_abbrev=False,
     )
     add_targets(c)
     g = c.add_mutually_exclusive_group()
@@ -133,7 +141,7 @@ def build_parser() -> argparse.ArgumentParser:
             "the vault's 'mark duplicate' idiom.",
         ),
     ):
-        x = sub.add_parser(name, help=helptext, description=desc)
+        x = sub.add_parser(name, help=helptext, description=desc, allow_abbrev=False)
         add_targets(x)
         x.add_argument("--undo", action="store_true", help="reopen to [ ], remove ❌")
 
@@ -142,6 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="set a status by char or name",
         description="Set an arbitrary checkbox status. apply_status still manages the "
         "terminal ✅/❌ stamp and guards recurring completion.",
+        allow_abbrev=False,
     )
     add_targets(st)
     st.add_argument(

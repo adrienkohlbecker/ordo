@@ -82,6 +82,10 @@ def build_parser() -> argparse.ArgumentParser:
         description=__doc__,
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        # These CLIs are built for scripted/agent piping; freeze the option
+        # contract so a future flag can't silently re-resolve an abbreviation a
+        # script relied on.
+        allow_abbrev=False,
     )
     p.add_argument("--version", action="version", version=f"%(prog)s (ordo {__version__})")
     p.add_argument(
