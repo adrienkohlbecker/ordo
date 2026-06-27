@@ -456,6 +456,14 @@ class Status(unittest.TestCase):
         self.assertTrue(taskline.is_recurring("- [ ] explain the 🔁 icon"))
         self.assertTrue(taskline.is_recurring("- [ ] review the queue 🔁️ weekly"))
 
+    def test_is_recurring_ignores_glued_prose(self):
+        # A 🔁 not at a metadata boundary (glued to prose) is description text,
+        # not a recurrence — is_recurring must agree with parse() so the
+        # completion guard and `tq --recurring` never disagree.
+        line = "- [ ] reset🔁now"
+        self.assertFalse(taskline.is_recurring(line))
+        self.assertIsNone(taskline.parse(line).recurrence)
+
 
 class Completion(unittest.TestCase):
     def comp(self, line, action):

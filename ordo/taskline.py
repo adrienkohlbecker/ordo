@@ -505,7 +505,16 @@ def set_status(line: str, char: str) -> str:
 
 
 def is_recurring(line: str) -> bool:
-    return re.search(re.escape(RECURRENCE_EMOJI) + _OPT_VS, line) is not None
+    """True if the line carries a 🔁 recurrence in its trailing metadata run.
+
+    Uses the same trailing-metadata-run rule as :func:`parse` (not a bare
+    line-wide search), so a 🔁 glued to prose or not in the metadata run is not
+    mistaken for a recurrence — keeping the recurring-completion guard consistent
+    with what ``tq --recurring`` reports.
+    """
+    _, content = _split_checkbox(split_block_ref(line)[0])
+    start = metadata_start(content)
+    return start is not None and re.search(_emoji_pat(RECURRENCE_EMOJI), content[start:]) is not None
 
 
 @dataclass(slots=True)
