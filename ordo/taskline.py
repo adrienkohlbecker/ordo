@@ -376,7 +376,7 @@ def add_dependency(body: str, dep: str) -> str:
         raise TaskLineError(f"invalid dependency id: {dep!r}")
     ids = get_depends(body)
     if dep not in ids:
-        ids = ids + [dep]
+        ids = [*ids, dep]
     return _write_depends(body, ids)
 
 

@@ -404,12 +404,12 @@ class Dashboards(unittest.TestCase):
         self.assertEqual([r["status"] for r in results], ["DONE", "NON_TASK"])
 
     def test_check_dashboard_multiple_tasks_same_id(self):
-        dup = CORPUS + [task("- [ ] Another bbbbbb #p/x 🆔 bbbbbb", line_no=9)]
+        dup = [*CORPUS, task("- [ ] Another bbbbbb #p/x 🆔 bbbbbb", line_no=9)]
         results = tq.check_dashboard("['bbbbbb'].includes(task.id)", dup)
         self.assertEqual(results[0]["status"], "DUPLICATE")
 
     def test_duplicate_ids(self):
-        dup = CORPUS + [task("- [ ] clone #p/x 🆔 aaaaaa", line_no=9)]
+        dup = [*CORPUS, task("- [ ] clone #p/x 🆔 aaaaaa", line_no=9)]
         self.assertEqual(set(tq.duplicate_ids(dup)), {"aaaaaa"})
 
     def test_resolve(self):
@@ -418,7 +418,7 @@ class Dashboards(unittest.TestCase):
         self.assertIsNone(out["zzzzzz"])
 
     def test_resolve_ambiguous_is_none(self):
-        dup = CORPUS + [task("- [ ] clone #p/x 🆔 aaaaaa", line_no=9)]
+        dup = [*CORPUS, task("- [ ] clone #p/x 🆔 aaaaaa", line_no=9)]
         out = tq.resolve(dup, ["aaaaaa"])
         self.assertIsNone(out["aaaaaa"])
 

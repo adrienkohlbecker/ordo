@@ -598,9 +598,7 @@ class VaultEditTaskLine(unittest.TestCase):
 
     def test_writes_edit(self):
         root, path = self._write("- [ ] a #t1\n- [ ] keep\n")
-        orig, edited, written = vault.edit_task_line(
-            root, f"{path}:1", lambda ln: taskline.apply_edits(ln, add_tags=["x"])
-        )
+        _, _, written = vault.edit_task_line(root, f"{path}:1", lambda ln: taskline.apply_edits(ln, add_tags=["x"]))
         self.assertTrue(written)
         with open(os.path.join(root, path), encoding="utf-8") as fh:
             self.assertEqual(fh.read(), "- [ ] a #t1 #x\n- [ ] keep\n")
@@ -613,7 +611,7 @@ class VaultEditTaskLine(unittest.TestCase):
 
     def test_dry_run_does_not_write(self):
         root, path = self._write("- [ ] a\n")
-        orig, edited, written = vault.edit_task_line(
+        _, edited, written = vault.edit_task_line(
             root, f"{path}:1", lambda ln: taskline.set_status(ln, "x"), dry_run=True
         )
         self.assertFalse(written)

@@ -300,10 +300,7 @@ def is_blocked(task: taskline.Task, dependency_index=None) -> bool:
         return True
     if not task.depends or dependency_index is None:
         return False
-    for dep in task.depends:
-        if any(taskline.is_open_status(t.status) for t in dependency_index.get(dep, [])):
-            return True
-    return False
+    return any(any(taskline.is_open_status(t.status) for t in dependency_index.get(dep, [])) for dep in task.depends)
 
 
 def _norm_priorities(priority) -> set[str]:

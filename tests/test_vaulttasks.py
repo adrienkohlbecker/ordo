@@ -114,9 +114,9 @@ class LoadActiveWalkTest(unittest.TestCase):
         with (
             mock.patch.object(vaulttasks, "configure_taskline_statuses"),
             mock.patch.object(vaulttasks, "_project_root", return_value=root),
+            self.assertRaises(vaulttasks.VaultError),
         ):
-            with self.assertRaises(vaulttasks.VaultError):
-                vaulttasks.load_active("all")
+            vaulttasks.load_active("all")
 
     def test_unreadable_note_raises_vaulterror(self):
         # A read failure other than a mid-walk deletion would silently drop tasks
@@ -133,9 +133,9 @@ class LoadActiveWalkTest(unittest.TestCase):
             mock.patch.object(vaulttasks, "configure_taskline_statuses"),
             mock.patch.object(vaulttasks, "_project_root", return_value=root),
             mock.patch("builtins.open", side_effect=boom),
+            self.assertRaises(vaulttasks.VaultError),
         ):
-            with self.assertRaises(vaulttasks.VaultError):
-                vaulttasks.load_active("all")
+            vaulttasks.load_active("all")
 
     def test_deleted_note_mid_walk_is_skipped(self):
         # FileNotFoundError (the note vanished between walk and read) is benign:

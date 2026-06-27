@@ -58,15 +58,24 @@ line-length = 120
 
 [tool.ruff.lint]
 select = [
-    "E",  # pycodestyle errors
-    "W",  # pycodestyle warnings
-    "F",  # pyflakes
-    "I",  # import sorting
-    "B",  # bugbear
-    "UP", # pyupgrade
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # import sorting
+    "B",   # bugbear
+    "UP",  # pyupgrade
+    "SIM", # flake8-simplify
+    "C4",  # flake8-comprehensions
+    "PIE", # flake8-pie
+    "RUF", # ruff-native rules
 ]
 ignore = [
-    "UP031", # printf-style formatting — used deliberately
+    "UP031",  # printf-style formatting — used deliberately
+    # The Tasks-plugin signifiers (➕ 🆔 ⏳ …) are the domain; flagging them as
+    # "ambiguous unicode" is pure noise here.
+    "RUF001", # ambiguous character in a string
+    "RUF002", # ambiguous character in a docstring
+    "RUF003", # ambiguous character in a comment
 ]
 
 [tool.pytest.ini_options]
