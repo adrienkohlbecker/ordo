@@ -201,6 +201,13 @@ def configure_status_types(mapping: dict[str, str] | None = None) -> None:
 
 
 def status_type(char: str) -> str:
+    """The Tasks status *type* for a checkbox char (an unknown char is TODO).
+
+    Reads the configured map (:func:`configure_status_types`), falling back to
+    :data:`DEFAULT_STATUS_TYPES`. An unrecognised symbol is treated as ``TODO``
+    so a custom checkbox the plugin config doesn't define still counts as open
+    rather than silently vanishing from the actionable set.
+    """
     return _STATUS_TYPES.get(char, "TODO")
 
 

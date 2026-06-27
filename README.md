@@ -101,7 +101,7 @@ tm --duplicate-ids                  # ids carried by >1 task (break id reference
 tm --check-dashboard Plans/2026-W26.md
 ```
 
-`--check-dashboard` parses a curated dashboard's `filter by function ['id', …]` arrays and reports each reference as `OK`/`MISSING`/`DONE`/`CANCELLED`/`MIGRATED`/`DUPLICATE`. Only `MISSING`/`DUPLICATE` are broken references (non-zero exit); `DONE` is expected (dashboards keep completed tasks visible by design).
+`--check-dashboard` parses a curated dashboard's `filter by function ['id', …]` arrays and reports each reference as `OK`/`MISSING`/`DONE`/`CANCELLED`/`MIGRATED`/`DUPLICATE`/`REPEAT`. Only `MISSING`/`DUPLICATE` are broken references (non-zero exit); `DONE`/`CANCELLED`/`MIGRATED` are expected (dashboards keep completed tasks visible by design) and `REPEAT` just notes an id referenced by more than one section.
 
 ## Caveat
 

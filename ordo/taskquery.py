@@ -17,7 +17,7 @@ Three groups of helpers:
 * **Dashboards** — :func:`dashboard_ids` pulls the ``🆔`` arrays out of a
   curated dashboard's ``filter by function [...]`` blocks, and
   :func:`check_dashboard` reports each referenced id as OK / MISSING / DONE /
-  CANCELLED / MIGRATED / DUPLICATE so a re-planning edit can be verified.
+  CANCELLED / MIGRATED / DUPLICATE / REPEAT so a re-planning edit can be verified.
 """
 
 from __future__ import annotations
@@ -591,6 +591,14 @@ def duplicate_ids(tasks) -> dict[str, list[taskline.Task]]:
 
 
 def status_label(status: str) -> str:
+    """Dashboard-facing label for a resolved task's checkbox ``status``.
+
+    ``>`` (a superseded/migrated duplicate) is reported as ``MIGRATED`` even
+    though its status *type* is ``CANCELLED``, so the dashboard audit can tell a
+    deliberate migration apart from a plain cancellation. A ``DONE`` /
+    ``CANCELLED`` / ``NON_TASK`` type returns its type name; anything still live
+    (TODO/IN_PROGRESS) is ``OK``.
+    """
     if status == ">":
         return "MIGRATED"
     typ = taskline.status_type(status)

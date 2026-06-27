@@ -170,6 +170,12 @@ def resolve_status_names(root: str | None = None) -> dict[str, str]:
 
 
 def configure_taskline_statuses(root: str | None = None) -> None:
+    """Load the vault's checkbox symbol→type map into :mod:`taskline`.
+
+    Wires :func:`load_status_types` into :func:`taskline.configure_status_types`
+    so status-type queries (open/done/cancelled) honour the vault's plugin
+    config. Call once before parsing; :func:`load_active` does this for callers.
+    """
     taskline.configure_status_types(load_status_types(root))
 
 
