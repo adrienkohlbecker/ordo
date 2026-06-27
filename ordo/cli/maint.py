@@ -75,14 +75,11 @@ def duplicate_ids(root: str) -> int:
 
 
 def check_dashboard(path: str, root: str) -> int:
-    try:
-        full = vault.resolve_within(root, path)
-    except vault.RefError as exc:
-        sys.exit(str(exc))
+    full = vault.resolve_within(root, path)
     if not os.path.exists(full):
-        sys.exit(f"dashboard not found: {path}")
+        raise vault.RefError(f"dashboard not found: {path}")
     if os.path.getsize(full) > DASHBOARD_MAX_BYTES:
-        sys.exit(f"dashboard too large: {path}")
+        raise vault.RefError(f"dashboard too large: {path}")
     text = Path(full).read_text(encoding="utf-8")
     tasks = vaulttasks.load_active("all", root=root)
     results = taskquery.check_dashboard(text, tasks)
@@ -113,7 +110,7 @@ def main() -> None:
             sys.exit(duplicate_ids(root))
         if args.check_dashboard:
             sys.exit(check_dashboard(args.check_dashboard, root))
-    except vaulttasks.VaultError as exc:
+    except (vaulttasks.VaultError, vault.RefError) as exc:
         sys.exit(str(exc))
     raise AssertionError("unhandled maintenance mode")
 
