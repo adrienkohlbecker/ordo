@@ -44,10 +44,6 @@ except ImportError:
 _ISO_WEEK_RE = re.compile(r"^(\d{4})-[Ww](\d{1,2})$")
 
 
-def _to_date(iso: str) -> _dt.date:
-    return _dt.date.fromisoformat(iso)
-
-
 def week_bounds(year: int, week: int) -> tuple[str, str]:
     """ISO (Mon..Sun) bounds of an ISO week, as ``YYYY-MM-DD`` strings."""
     monday = _dt.date.fromisocalendar(year, week, 1)
@@ -62,10 +58,10 @@ def resolve_week(spec: str, today: str) -> tuple[str, str]:
     ISO week label ``"YYYY-Www"``.
     """
     if spec in ("current", "this-week"):
-        y, w, _ = _to_date(today).isocalendar()
+        y, w, _ = _dt.date.fromisoformat(today).isocalendar()
         return week_bounds(y, w)
     if spec in ("next", "next-week"):
-        y, w, _ = (_to_date(today) + _dt.timedelta(days=7)).isocalendar()
+        y, w, _ = (_dt.date.fromisoformat(today) + _dt.timedelta(days=7)).isocalendar()
         return week_bounds(y, w)
     m = _ISO_WEEK_RE.match(spec)
     if m:
@@ -167,7 +163,7 @@ def _valid_date(text: str | None) -> str | None:
     """Return ``text`` if it is a real ``YYYY-MM-DD`` calendar date, else ``None``."""
     if text and taskline.DATE_RE.match(text):
         try:
-            _to_date(text)
+            _dt.date.fromisoformat(text)
         except ValueError:
             return None
         return text
