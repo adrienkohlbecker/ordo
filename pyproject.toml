@@ -1,6 +1,8 @@
 [project]
 name = "ordo"
-version = "0.1.0"
+# Single-sourced from ordo/__init__.py's __version__ (see [tool.hatch.version]),
+# which the CLIs import for `--version`, so the wheel and the runtime can't drift.
+dynamic = ["version"]
 description = "Query and edit Obsidian Tasks from the command line — the tq/te/tm trio"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -48,6 +50,9 @@ release = ["twine"]
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "ordo/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["ordo"]
