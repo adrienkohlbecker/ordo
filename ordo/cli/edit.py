@@ -165,7 +165,7 @@ def stdin_expectations(stdin_lines) -> dict[str, str]:
     """
     expect: dict[str, str] = {}
     for raw in stdin_lines:
-        ref, tab, rest = raw.partition("\t")
+        _, tab, rest = raw.partition("\t")
         if not tab:
             continue
         try:
@@ -173,7 +173,9 @@ def stdin_expectations(stdin_lines) -> dict[str, str]:
         except taskline.TaskLineError:
             continue
         if task_id:
-            expect[ref.strip()] = task_id
+            # Reuse taskedit.first_column so the "first tab column" contract has
+            # one definition shared with collect_targets_with_expectations.
+            expect[taskedit.first_column(raw)] = task_id
     return expect
 
 
