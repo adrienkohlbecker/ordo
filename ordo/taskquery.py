@@ -29,6 +29,14 @@ import yaml
 
 from ordo import taskline
 
+# Prefer the libyaml-backed loader (several times faster — this runs once per
+# note across the whole vault); fall back to the pure-Python loader, which has
+# identical safe-loading semantics, when libyaml isn't built.
+try:
+    from yaml import CSafeLoader as _SafeLoader
+except ImportError:
+    from yaml import SafeLoader as _SafeLoader
+
 # ---------------------------------------------------------------------------
 # Dates and weeks
 # ---------------------------------------------------------------------------
@@ -173,7 +181,7 @@ def parse_frontmatter(text: str) -> dict:
     if not m:
         return {}
     try:
-        data = yaml.safe_load(m.group(1))
+        data = yaml.load(m.group(1), Loader=_SafeLoader)
     except yaml.YAMLError:
         return {}
     return data if isinstance(data, dict) else {}
