@@ -70,6 +70,12 @@ class Ranges(unittest.TestCase):
         with self.assertRaises(ValueError):
             tq.resolve_range("2026-6-1:2026-06-30", TODAY)
 
+    def test_impossible_date_raises(self):
+        # Format-valid but not a real date — must error, not silently match nothing.
+        for spec in ("2026-13-40", "2026-02-30", "2026-01-01:2026-13-01"):
+            with self.subTest(spec=spec), self.assertRaises(ValueError):
+                tq.resolve_range(spec, TODAY)
+
 
 class MatchDate(unittest.TestCase):
     def test_none_and_set(self):

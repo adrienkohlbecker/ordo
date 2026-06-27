@@ -80,10 +80,10 @@ def resolve_range(spec: str, today: str) -> tuple[str | None, str | None]:
         lo = lo.strip() or None
         hi = hi.strip() or None
         for side in (lo, hi):
-            if side is not None and not taskline.DATE_RE.match(side):
-                raise ValueError(f"range bound must be YYYY-MM-DD: {side!r}")
+            if side is not None and _valid_date(side) is None:
+                raise ValueError(f"range bound must be a real YYYY-MM-DD date: {side!r}")
         return lo, hi
-    if taskline.DATE_RE.match(spec):
+    if _valid_date(spec) is not None:
         return spec, spec
     raise ValueError(f"not a date range: {spec!r}")
 
