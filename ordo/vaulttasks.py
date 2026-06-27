@@ -90,7 +90,10 @@ def _status_entries(root: str | None = None) -> list[dict]:
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
+    except (OSError, json.JSONDecodeError):
+        # OSError covers a missing/unreadable file (FileNotFoundError is a
+        # subclass); JSONDecodeError covers malformed JSON. Either way, fall back
+        # to taskline's built-in defaults rather than raising.
         return []
     settings = data.get("statusSettings", {})
     return [*settings.get("coreStatuses", []), *settings.get("customStatuses", [])]
