@@ -137,6 +137,10 @@ _EMBEDDED_DATE_RE = re.compile(taskline.DATE_PAT)
 # A bare 8-digit run elsewhere in a name is far more likely coincidental, so it
 # is not treated as a date; the captured parts are validated before use.
 _COMPACT_DATE_RE = re.compile(r"^(\d{4})(\d{2})(\d{2})(?!\d)")
+# A daily-note date stamp: an ISO date anchored to the start of the basename
+# (`2026-06-14 Sun.md`). Anchored so a date *inside* a title — `Report on the
+# 2026-06-14 outage.md` — is not mistaken for the note's created date.
+_LEADING_DATE_RE = re.compile("^" + taskline.DATE_PAT + r"(?!\d)")
 # Leading YAML frontmatter: from the opening `---` line to the first closing one.
 _FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.DOTALL)
 # A code-fence line: an optional blockquote prefix, then a run of >=3 backticks
@@ -215,13 +219,14 @@ def created_from_filename(path: str | None) -> str | None:
 
     Matches the daily-note convention (``Daily/2026-06-14 Sun.md`` →
     ``2026-06-14``) as well as a compact ``YYYYMMDD`` prefix
-    (``Misc/20251106-LLM Summary.md`` → ``2025-11-06``). Returns the first such
-    date, validated as a real calendar date.
+    (``Misc/20251106-LLM Summary.md`` → ``2025-11-06``). Both forms must lead the
+    basename — a date written elsewhere in a title is not a created stamp.
+    Returns the date validated as a real calendar date, else ``None``.
     """
     if not path:
         return None
     base = path.rsplit("/", 1)[-1]
-    m = _EMBEDDED_DATE_RE.search(base)
+    m = _LEADING_DATE_RE.match(base)
     if m:
         return _valid_date(m.group(0))
     c = _COMPACT_DATE_RE.search(base)
