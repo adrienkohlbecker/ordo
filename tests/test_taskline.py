@@ -1,8 +1,9 @@
 """Extensive unit tests for the direct task-line editing logic."""
 
 import os
-import tempfile
 import unittest
+
+import pytest
 
 from ordo import taskline, vault
 from ordo.taskline import (
@@ -582,8 +583,14 @@ class ApplyStatus(unittest.TestCase):
 
 
 class VaultEditTaskLine(unittest.TestCase):
+    @pytest.fixture(autouse=True)
+    def _bind_tmp_factory(self, tmp_path_factory):
+        # Build vault dirs under pytest's managed root so they're cleaned on
+        # success and kept on failure per tmp_path_retention_policy.
+        self._tmp_factory = tmp_path_factory
+
     def _write(self, text):
-        tmp = tempfile.mkdtemp()
+        tmp = str(self._tmp_factory.mktemp("vault"))
         path = "note.md"
         with open(os.path.join(tmp, path), "w", encoding="utf-8") as fh:
             fh.write(text)

@@ -4,17 +4,34 @@ loads active tasks by reading the vault's markdown directly.
 
 import json
 import os
-import tempfile
 import unicodedata
 import unittest
 from unittest import mock
 
+import pytest
+
 from ordo import taskline, vaulttasks
+
+# pytest's session temp factory, bound per-test by the autouse fixture below so
+# the module-level vault builders create their dirs under pytest's managed root
+# (cleaned on success, kept on failure per tmp_path_retention_policy in pyproject).
+_tmp_factory: pytest.TempPathFactory | None = None
+
+
+@pytest.fixture(autouse=True)
+def _bind_tmp_factory(tmp_path_factory):
+    global _tmp_factory
+    _tmp_factory = tmp_path_factory
+
+
+def _mktemp() -> str:
+    assert _tmp_factory is not None, "autouse fixture _bind_tmp_factory did not run"
+    return str(_tmp_factory.mktemp("vault"))
 
 
 def _vault(files: dict[str, str]) -> str:
     """Write ``{relpath: content}`` into a fresh temp vault and return its root."""
-    root = tempfile.mkdtemp()
+    root = _mktemp()
     for rel, content in files.items():
         full = os.path.join(root, rel)
         os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -59,7 +76,7 @@ class LoadActiveWalkTest(unittest.TestCase):
 
     def test_skips_file_symlink_escaping_the_vault(self):
         root = _vault({"Projects/real.md": "- [ ] inside 🆔 keep01\n"})
-        outside = tempfile.mkdtemp()
+        outside = _mktemp()
         secret = os.path.join(outside, "secret.md")
         with open(secret, "w", encoding="utf-8") as fh:
             fh.write("- [ ] leaked 🆔 leak01\n")
@@ -93,7 +110,7 @@ class LoadActiveWalkTest(unittest.TestCase):
         self.assertNotIn("Café", task.file)  # not the decomposed form
 
     def test_empty_root_raises_vaulterror(self):
-        root = tempfile.mkdtemp()  # no markdown at all
+        root = _mktemp()  # no markdown at all
         with (
             mock.patch.object(vaulttasks, "configure_taskline_statuses"),
             mock.patch.object(vaulttasks, "_project_root", return_value=root),
@@ -217,7 +234,7 @@ class StatusConfigTest(unittest.TestCase):
         self.assertEqual(names["todo"], " ")
 
     def test_load_status_names_absent_is_empty(self):
-        self.assertEqual(vaulttasks.load_status_names(tempfile.mkdtemp()), {})
+        self.assertEqual(vaulttasks.load_status_names(_mktemp()), {})
 
 
 if __name__ == "__main__":

@@ -1,8 +1,9 @@
 """Unit tests for the pure query/sort/dashboard logic in taskquery.py."""
 
 import os
-import tempfile
 import unittest
+
+import pytest
 
 from ordo import taskline, vaulttasks
 from ordo import taskquery as tq
@@ -590,8 +591,14 @@ class NoteParsing(unittest.TestCase):
 
 
 class VaultTasks(unittest.TestCase):
+    @pytest.fixture(autouse=True)
+    def _bind_tmp_factory(self, tmp_path_factory):
+        # Build vault dirs under pytest's managed root so they're cleaned on
+        # success and kept on failure per tmp_path_retention_policy.
+        self._tmp_factory = tmp_path_factory
+
     def test_status_types_load_from_plugin_config(self):
-        root = tempfile.mkdtemp()
+        root = str(self._tmp_factory.mktemp("vault"))
         cfg = os.path.join(root, ".obsidian", "plugins", "obsidian-tasks-plugin")
         os.makedirs(cfg)
         with open(os.path.join(cfg, "data.json"), "w", encoding="utf-8") as fh:
