@@ -364,7 +364,7 @@ class Dashboards(unittest.TestCase):
         by_id = {}
         for r in results:
             by_id.setdefault(r["id"], []).append(r["status"])
-        self.assertEqual(by_id["aaaaaa"], ["OK", "DUPLICATE"])  # 2nd ref is the duplicate
+        self.assertEqual(by_id["aaaaaa"], ["OK", "REPEAT"])  # 2nd ref is a repeat, not a break
         self.assertEqual(by_id["bbbbbb"], ["OK"])
         self.assertEqual(by_id["ffffff"], ["DONE"])
         self.assertEqual(by_id["gggggg"], ["CANCELLED"])

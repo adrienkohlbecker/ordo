@@ -26,6 +26,7 @@ EPILOG = """\
   OK         resolves to exactly one live task
   MISSING    no task carries this id            (broken — non-zero exit)
   DUPLICATE  more than one task carries it      (broken — non-zero exit)
+  REPEAT     referenced again in this dashboard (informational: same task, many views)
   DONE       resolves, task is completed        (expected: dashboards keep them visible)
   CANCELLED / MIGRATED   resolves to a [-] / [>] task   (informational)
 

@@ -591,8 +591,11 @@ def check_dashboard(text: str, tasks) -> list[dict]:
     be told apart from missing ones. Returns one record per dashboard reference,
     in file order, each ``{"id", "status", "task"}`` where ``status`` is:
 
-    * ``DUPLICATE`` — id referenced twice in the dashboard, or carried by
-      multiple tasks (``task`` is ``None`` for the latter);
+    * ``DUPLICATE`` — the id is carried by more than one task in the vault, so
+      it can't be resolved unambiguously (``task`` is ``None``); a real break;
+    * ``REPEAT`` — the dashboard references this id again (it already appeared
+      in an earlier section); informational, not a break, since the same task
+      legitimately shows in several views (``task`` is ``None``);
     * ``MISSING`` — no task in the vault has this id;
     * ``DONE`` / ``CANCELLED`` / ``MIGRATED`` — the task exists but is no longer
       live (a stale reference to clean up);
@@ -603,7 +606,7 @@ def check_dashboard(text: str, tasks) -> list[dict]:
     results: list[dict] = []
     for ref in dashboard_ids(text):
         if ref in seen:
-            results.append({"id": ref, "status": "DUPLICATE", "task": None})
+            results.append({"id": ref, "status": "REPEAT", "task": None})
             continue
         seen.add(ref)
         matches = by_id.get(ref, [])
