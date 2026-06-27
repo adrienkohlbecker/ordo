@@ -125,6 +125,17 @@ def load_status_names(root: str | None = None) -> dict[str, str]:
     return out
 
 
+def resolve_status_names(root: str | None = None) -> dict[str, str]:
+    """Status name -> symbol with the vault's config layered over the defaults.
+
+    The single correct way to map a ``--state <name>`` to a checkbox symbol: the
+    vault's plugin config must override, not replace, :data:`taskquery.DEFAULT_STATUS_NAMES`
+    (so built-in names like ``important``/``migrated`` survive a vault that only
+    redefines a few). Callers should use this rather than merging by hand.
+    """
+    return {**taskquery.DEFAULT_STATUS_NAMES, **load_status_names(root)}
+
+
 def configure_taskline_statuses(root: str | None = None) -> None:
     taskline.configure_status_types(load_status_types(root))
 

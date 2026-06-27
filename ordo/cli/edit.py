@@ -222,8 +222,7 @@ def make_transform(args, today: str, root: str):
         return lambda line: taskline.apply_status(line, target=target, today=today)
 
     if args.cmd == "status":
-        symbol_names = {**taskquery.DEFAULT_STATUS_NAMES, **vaulttasks.load_status_names(root)}
-        char = taskquery.resolve_status_char(args.to, symbol_names)
+        char = taskquery.resolve_status_char(args.to, vaulttasks.resolve_status_names(root))
         return lambda line: taskline.apply_status(line, target=char, today=today)
 
     raise AssertionError(f"unhandled cmd {args.cmd!r}")

@@ -226,8 +226,7 @@ def run(args, today: str) -> None:
     root = vaulttasks.resolve_vault_root(args.vault)
     state_match = None
     if args.state:
-        symbol_names = {**taskquery.DEFAULT_STATUS_NAMES, **vaulttasks.load_status_names(root)}
-        state_match = taskquery.state_predicate(args.state, symbol_names)
+        state_match = taskquery.state_predicate(args.state, vaulttasks.resolve_status_names(root))
     load_status = args.status or ("all" if args.state else "todo")
 
     tasks = vaulttasks.load_active(load_status, root=root)
