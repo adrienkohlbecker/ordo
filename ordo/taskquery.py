@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import datetime as _dt
 import re
-from collections import OrderedDict
 
 import yaml
 
@@ -621,14 +620,14 @@ def check_dashboard(text: str, tasks) -> list[dict]:
     return results
 
 
-def resolve(tasks, ids) -> OrderedDict[str, taskline.Task | None]:
+def resolve(tasks, ids) -> dict[str, taskline.Task | None]:
     """Map each requested id (in order) to its single task, or ``None``.
 
     A value of ``None`` means the id is missing or ambiguous (carried by more
     than one task). Use :func:`duplicate_ids` to tell those two cases apart.
     """
     by_id = index_by_id(tasks)
-    out: OrderedDict[str, taskline.Task | None] = OrderedDict()
+    out: dict[str, taskline.Task | None] = {}
     for i in ids:
         matches = by_id.get(i, [])
         out[i] = matches[0] if len(matches) == 1 else None
