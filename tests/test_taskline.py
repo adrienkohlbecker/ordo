@@ -684,6 +684,32 @@ class VaultEditTaskLine(unittest.TestCase):
         mode = os.stat(os.path.join(root, path)).st_mode & 0o777
         self.assertEqual(mode, 0o640)
 
+    def test_symlinked_target_refused(self):
+        # The final component is a symlink (here pointing outside the vault): the
+        # O_NOFOLLOW open refuses it rather than reading/writing through it.
+        root, _ = self._write("- [ ] a\n")
+        outside = str(self._tmp_factory.mktemp("outside"))
+        secret = os.path.join(outside, "secret.md")
+        with open(secret, "w", encoding="utf-8") as fh:
+            fh.write("- [ ] leak\n")
+        os.symlink(secret, os.path.join(root, "link.md"))
+        with self.assertRaises(vault.RefError):
+            vault.edit_task_line(root, "link.md:1", lambda ln: taskline.set_status(ln, "x"))
+        # the escape target is untouched
+        with open(secret, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "- [ ] leak\n")
+
+    def test_symlinked_parent_dir_refused(self):
+        # A parent component is a symlink: the component walk refuses to traverse
+        # it, so the write can't be redirected outside the vault.
+        root, _ = self._write("- [ ] a\n")
+        outside = str(self._tmp_factory.mktemp("outside"))
+        with open(os.path.join(outside, "note.md"), "w", encoding="utf-8") as fh:
+            fh.write("- [ ] leak\n")
+        os.symlink(outside, os.path.join(root, "Linked"))
+        with self.assertRaises(vault.RefError):
+            vault.edit_task_line(root, "Linked/note.md:1", lambda ln: taskline.set_status(ln, "x"))
+
 
 class Parse(unittest.TestCase):
     def test_minimal(self):
