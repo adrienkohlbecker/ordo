@@ -82,6 +82,11 @@ class Ranges(unittest.TestCase):
             with self.subTest(spec=spec), self.assertRaises(ValueError):
                 tq.resolve_range(spec, TODAY)
 
+    def test_reversed_range_raises(self):
+        # lo > hi matches nothing; raise rather than exit 0 with empty output.
+        with self.assertRaises(ValueError):
+            tq.resolve_range("2026-12-31:2026-01-01", TODAY)
+
 
 class MatchDate(unittest.TestCase):
     def test_none_and_set(self):

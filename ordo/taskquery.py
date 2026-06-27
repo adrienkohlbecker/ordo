@@ -90,6 +90,10 @@ def resolve_range(spec: str, today: str) -> tuple[str | None, str | None]:
         for side in (lo, hi):
             if side is not None and _valid_date(side) is None:
                 raise ValueError(f"range bound must be a real YYYY-MM-DD date: {side!r}")
+        if lo is not None and hi is not None and lo > hi:
+            # A reversed range matches nothing; raise rather than exit 0 with
+            # empty output, which is indistinguishable from a real no-match.
+            raise ValueError(f"range start is after its end: {lo} > {hi}")
         return lo, hi
     if _valid_date(spec) is not None:
         return spec, spec
