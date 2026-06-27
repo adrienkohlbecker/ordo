@@ -237,6 +237,13 @@ class MoreDates(unittest.TestCase):
         self.assertIn("➕ 2026-01-01", out)
         self.assertIn("❌ 2026-02-02", out)
 
+    def test_cancelled_clears_done_date(self):
+        # ✅ and ❌ are mutually exclusive: setting a cancelled date on a done
+        # line drops the stale done date rather than leaving both.
+        out = edit("- [x] Buy milk ✅ 2026-01-01", cancelled="2026-02-02")
+        self.assertIn("❌ 2026-02-02", out)
+        self.assertNotIn("✅", out)
+
     def test_invalid_created_raises(self):
         with self.assertRaises(TaskLineError):
             edit(DONE, created="nope")

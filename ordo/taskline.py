@@ -464,6 +464,12 @@ def apply_edits(
             except ValueError:
                 raise TaskLineError(f"{kind} is not a real calendar date: {value!r}") from None
             body = set_scheduled_date(body, value) if kind == "scheduled" else set_date(body, emoji, value)
+            if kind == "cancelled":
+                # ✅ and ❌ are mutually exclusive; setting the cancelled date
+                # clears any stale done date so a line is never both done and
+                # cancelled (apply_status enforces this for status changes, but
+                # `set --cancelled` writes ❌ as raw metadata).
+                body = remove_date(body, DONE_DATE_EMOJI)
         else:
             raise TaskLineError(f"{kind} must be YYYY-MM-DD or 'none', got: {value!r}")
 
