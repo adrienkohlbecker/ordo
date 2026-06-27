@@ -502,7 +502,7 @@ def is_recurring(line: str) -> bool:
     return re.search(re.escape(RECURRENCE_EMOJI) + _OPT_VS, line) is not None
 
 
-@dataclass
+@dataclass(slots=True)
 class Task:
     """A parsed Tasks-plugin line. The read-side counterpart of the setters above.
 
