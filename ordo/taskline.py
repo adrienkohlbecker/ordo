@@ -579,8 +579,7 @@ def parse(line: str, *, file: str | None = None, line_no: int | None = None) -> 
 
     status = get_status(line)
     body, block_ref = split_block_ref(line)
-    checkbox = STATUS_RE.match(body)
-    content = body[checkbox.end() :] if checkbox else body
+    _, content = _split_checkbox(body)
 
     tags = TAG_RE.findall(content)
     project = next((t.removeprefix("#p/") for t in tags if t.startswith("#p/")), None)
