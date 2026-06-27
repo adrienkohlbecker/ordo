@@ -3,8 +3,7 @@
 This is the I/O half of task querying (the pure filtering/sorting logic lives in
 ``taskquery.py``, single-line parsing in ``taskline.py``, and the pure note
 scanning — frontmatter + task lines — also in ``taskquery.py``). It is shared by
-``_mise/tasks/task-query.py`` (the ``tq`` CLI), ``task-edit.py`` and
-``task-maint.py``.
+``ordo.cli.query`` (the ``tq`` CLI), ``ordo.cli.edit`` and ``ordo.cli.maint``.
 
 "Active" mirrors the Tasks-plugin dashboard query used across the vault:
 

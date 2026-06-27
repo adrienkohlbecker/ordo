@@ -2,8 +2,8 @@
 
 Everything here operates on one task line (no trailing newline) and returns a
 new string — no file or process I/O — so it is fully unit-testable. The CLI
-wrapper in ``_mise/tasks/task-edit.py`` handles argument parsing and file I/O
-and calls :func:`apply_edits`.
+wrapper in ``ordo.cli.edit`` (with file I/O in ``ordo.vault``) handles argument
+parsing and calls :func:`apply_edits`.
 
 Task metadata is encoded as Obsidian Tasks "emoji format" signifiers:
 
