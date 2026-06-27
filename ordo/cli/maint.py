@@ -14,7 +14,6 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from pathlib import Path
 
 from ordo import __version__, taskquery, vault, vaulttasks
 
@@ -43,6 +42,9 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("--version", action="version", version=f"%(prog)s (ordo {__version__})")
+    # tm's three operations are a required mutually-exclusive flag group rather
+    # than subparsers (as te uses): they take no positional operands beyond a
+    # single value, so flags keep the tiny tool's surface flat and discoverable.
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--resolve", metavar="IDS", help="look up comma-separated ids -> file:line")
     mode.add_argument("--duplicate-ids", action="store_true", help="list ids carried by more than one task")
@@ -85,7 +87,8 @@ def check_dashboard(path: str, root: str) -> int:
         raise vault.RefError(f"dashboard is not a file: {path}")
     if os.path.getsize(full) > DASHBOARD_MAX_BYTES:
         raise vault.RefError(f"dashboard too large: {path}")
-    text = Path(full).read_text(encoding="utf-8")
+    with open(full, encoding="utf-8") as fh:
+        text = fh.read()
     tasks = vaulttasks.load_active("all", root=root)
     results = taskquery.check_dashboard(text, tasks)
     # MISSING/DUPLICATE are broken references (real problems). DONE is by design
