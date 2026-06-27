@@ -564,8 +564,8 @@ def parse(line: str, *, file: str | None = None, line_no: int | None = None) -> 
     content = body[checkbox.end() :] if checkbox else body
 
     tags = TAG_RE.findall(content)
-    project = next((t[len("#p/") :] for t in tags if t.startswith("#p/")), None)
-    effort = next((t[1:] for t in tags if EFFORT_RE.match(t)), None)
+    project = next((t.removeprefix("#p/") for t in tags if t.startswith("#p/")), None)
+    effort = next((t.removeprefix("#") for t in tags if EFFORT_RE.match(t)), None)
 
     start = metadata_start(content)
     desc_part = content if start is None else content[:start]

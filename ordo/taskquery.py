@@ -426,7 +426,7 @@ def query(
     date is always kept. ``grep`` is a case-insensitive substring matched against
     the raw line. ``exclude_ids`` drops tasks by id.
     """
-    project = project[len("#p/") :] if isinstance(project, str) and project.startswith("#p/") else project
+    project = project.removeprefix("#p/") if isinstance(project, str) else project
     effort = effort.lstrip("#") if isinstance(effort, str) else effort
     want_tags = [taskline.normalize_tag(t) for t in tags]
     prio_set = _norm_priorities(priority) if priority is not None else None
