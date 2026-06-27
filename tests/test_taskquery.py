@@ -15,6 +15,11 @@ def task(line, *, file="Daily/x.md", line_no=1):
     return taskline.parse(line, file=file, line_no=line_no)
 
 
+def created_from_text(text):
+    """Created date inferred from a note's frontmatter (the loader's composition)."""
+    return tq.frontmatter_created(tq.parse_frontmatter(text))
+
+
 # A small fixture corpus covering the interesting axes.
 CORPUS = [
     task("- [ ] Review the draft #p/alpha #t0 🔼 📅 2026-06-16 🆔 aaaaaa", line_no=1),
@@ -496,24 +501,24 @@ class CreatedInference(unittest.TestCase):
 
     def test_frontmatter_bare_date(self):
         self.assertEqual(
-            tq.created_from_frontmatter("---\ncreated: 2026-06-14\ntags:\n  - x\n---\nbody"),
+            created_from_text("---\ncreated: 2026-06-14\ntags:\n  - x\n---\nbody"),
             "2026-06-14",
         )
 
     def test_frontmatter_datetime_and_quotes(self):
         self.assertEqual(
-            tq.created_from_frontmatter('---\ncreated: "2026-06-14 14:30"\n---\n'),
+            created_from_text('---\ncreated: "2026-06-14 14:30"\n---\n'),
             "2026-06-14",
         )
         self.assertEqual(
-            tq.created_from_frontmatter("---\ncreated: 2026-06-14T14:30:00\n---\n"),
+            created_from_text("---\ncreated: 2026-06-14T14:30:00\n---\n"),
             "2026-06-14",
         )
 
     def test_frontmatter_empty_or_absent(self):
-        self.assertIsNone(tq.created_from_frontmatter("---\ncreated:\ntags: [x]\n---\n"))
-        self.assertIsNone(tq.created_from_frontmatter("---\ntags: [x]\n---\n"))
-        self.assertIsNone(tq.created_from_frontmatter("no frontmatter here"))
+        self.assertIsNone(created_from_text("---\ncreated:\ntags: [x]\n---\n"))
+        self.assertIsNone(created_from_text("---\ntags: [x]\n---\n"))
+        self.assertIsNone(created_from_text("no frontmatter here"))
 
 
 class NoteParsing(unittest.TestCase):

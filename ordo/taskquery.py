@@ -233,14 +233,6 @@ def created_from_filename(path: str | None) -> str | None:
     return _valid_date(f"{c.group(1)}-{c.group(2)}-{c.group(3)}") if c else None
 
 
-def created_from_frontmatter(text: str) -> str | None:
-    """Infer a created date from a note's ``created`` frontmatter property, or ``None``.
-
-    Thin wrapper over :func:`parse_frontmatter` + :func:`frontmatter_created`.
-    """
-    return frontmatter_created(parse_frontmatter(text))
-
-
 # Why a hand-rolled scanner rather than a real Markdown parser: markdown-it-py
 # (CommonMark, well maintained) was benchmarked as a drop-in and produced a
 # byte-identical task set across every note in the vault — but it parses the whole
