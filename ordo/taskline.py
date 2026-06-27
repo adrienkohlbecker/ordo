@@ -216,6 +216,10 @@ def is_open_status(char: str) -> bool:
 # live with the description; emoji signifiers never match this pattern.
 TAG_RE = re.compile(r"(?<!\S)(#[" + _TAG_CHARS + r"]+)")
 EFFORT_RE = re.compile(r"^#t\d$")
+# The effort-tag domain (#t0..#t9) as bare values — the single source the
+# `tq --effort` choices are built from, so the CLI can't accept a narrower set
+# than the parser produces.
+EFFORT_LEVELS = tuple(f"t{d}" for d in range(10))
 
 
 class TaskLineError(ValueError):

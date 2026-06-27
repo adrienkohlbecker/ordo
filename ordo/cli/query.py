@@ -118,7 +118,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="priority at least this urgent",
     )
     f.add_argument(
-        "--effort", metavar="effort", choices=("t0", "t1", "t2", "t3"), help="effort tag, e.g. t2 (# optional)"
+        "--effort",
+        metavar="effort",
+        choices=vaulttasks.taskline.EFFORT_LEVELS,
+        help="effort tag, e.g. t2 (# optional)",
     )
     f.add_argument(
         "--recurring",
