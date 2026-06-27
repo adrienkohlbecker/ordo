@@ -57,11 +57,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 def resolve(ids_arg: str, root: str) -> int:
     ids = [i.strip() for i in ids_arg.split(",") if i.strip()]
-    found = taskquery.resolve(vaulttasks.load_active("all", root=root), ids)
-    for i, t in found.items():
-        if t is None:
+    by_id = taskquery.index_by_id(vaulttasks.load_active("all", root=root))
+    for i in ids:
+        matches = by_id.get(i, [])
+        if not matches:
             print(f"{i}\tMISSING")
+        elif len(matches) > 1:
+            # Don't collapse a duplicated id to MISSING — the fix is to
+            # de-duplicate, not to hunt for a non-existent task.
+            where = ", ".join(f"{m.file}:{m.line}" for m in matches)
+            print(f"{i}\tDUPLICATE\t{where}")
         else:
+            t = matches[0]
             print(f"{i}\t{t.file}:{t.line}\t{t.raw}")
     return 0
 

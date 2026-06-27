@@ -1,5 +1,7 @@
 """Unit tests for the tm CLI: dashboard path guards and broken-reference exit codes."""
 
+import contextlib
+import io
 import os
 import unittest
 
@@ -69,6 +71,43 @@ class CheckDashboardExitCodes(unittest.TestCase):
         self._write("Tasks.md", "- [x] one ✅ 2026-01-01 🆔 aaaaaa\n")
         self._dashboard("aaaaaa")
         self.assertEqual(maint.check_dashboard("Dash.md", self._root), 0)
+
+
+class Resolve(unittest.TestCase):
+    @pytest.fixture(autouse=True)
+    def _vault(self, tmp_path_factory):
+        self._root = str(tmp_path_factory.mktemp("vault"))
+        self.addCleanup(taskline.configure_status_types)
+
+    def _write(self, rel, text):
+        full = os.path.join(self._root, rel)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def _resolve(self, ids):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            maint.resolve(ids, self._root)
+        return buf.getvalue()
+
+    def test_unique_id_resolves(self):
+        self._write("Tasks.md", "- [ ] one 🆔 aaaaaa\n")
+        self.assertIn("Tasks.md:1", self._resolve("aaaaaa"))
+
+    def test_missing_id(self):
+        self._write("Tasks.md", "- [ ] one 🆔 aaaaaa\n")
+        self.assertIn("zzzzzz\tMISSING", self._resolve("zzzzzz"))
+
+    def test_duplicate_id_is_not_reported_missing(self):
+        # An id on two tasks must read as DUPLICATE (with both locations), not
+        # MISSING — the user should de-duplicate, not hunt for a missing task.
+        self._write("Tasks.md", "- [ ] one 🆔 aaaaaa\n- [ ] two 🆔 aaaaaa\n")
+        out = self._resolve("aaaaaa")
+        self.assertIn("aaaaaa\tDUPLICATE", out)
+        self.assertIn("Tasks.md:1", out)
+        self.assertIn("Tasks.md:2", out)
+        self.assertNotIn("MISSING", out)
 
 
 if __name__ == "__main__":
