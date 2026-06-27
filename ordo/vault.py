@@ -8,6 +8,7 @@ style and trailing newline.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import tempfile
 
@@ -57,10 +58,10 @@ def _atomic_write(path: str, text: str) -> None:
         finally:
             os.close(dir_fd)
     except BaseException:
-        try:
+        # Best-effort cleanup; a successful os.replace already consumed the temp
+        # file, so its absence here is expected and benign.
+        with contextlib.suppress(OSError):
             os.unlink(tmp)
-        except OSError:
-            pass
         raise
 
 
