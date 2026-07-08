@@ -1,7 +1,6 @@
 [tools]
 python = "3.14"
 uv = "0.11.16"
-"github:Nimblesite/Basilisk" = { version = "0.32.0", exe = "basilisk" }
 
 [env]
 # Auto-create and activate .venv so `pytest` / `tq` / `te` / `tm` resolve to the
@@ -20,14 +19,14 @@ depends = ["setup"]
 run = "pytest -q"
 
 [tasks.lint]
-description = "Check lint (ruff) and types (basilisk)"
+description = "Check lint (ruff) and types (pyright)"
 depends = ["setup"]
-run = ["ruff check .", "basilisk check ."]
+run = ["ruff check .", "pyright"]
 
 [tasks.fix]
 description = "Auto-fix lint findings"
 depends = ["setup"]
-run = ["ruff check --fix .", "basilisk fix ."]
+run = "ruff check --fix ."
 
 [tasks.format]
 description = "Format the code (ruff)"
@@ -37,7 +36,7 @@ run = "ruff format ."
 [tasks.check]
 description = "Full local validation: lint + format + tests (run before pushing)"
 depends = ["setup"]
-run = ["ruff check .", "ruff format --check .", "basilisk check .", "pytest -q"]
+run = ["ruff check .", "ruff format --check .", "pyright", "pytest -q"]
 
 [tasks.build]
 description = "Build sdist and wheel into dist/ and validate metadata"

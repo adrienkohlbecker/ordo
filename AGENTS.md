@@ -11,7 +11,7 @@ The design splits cleanly: a **pure core** that can be wrong only in pure functi
 - Runtime minimum: Python 3.11 (`requires-python`); local development uses the Python 3.14 toolchain pinned by `mise`.
 - Local toolchain is managed by `mise`; the repo venv is auto-created at `.venv`.
 - After a fresh checkout: `mise install`, then `mise run setup` (a locked editable install with dev deps).
-- `mise run test` — the pytest suite. `mise run lint` — ruff. `mise run check` — both, the pre-push gate.
+- `mise run test` — the pytest suite. `mise run lint` — ruff + pyright. `mise run check` — both, the pre-push gate.
 - `mise run install` / `uninstall` — (un)install the global `tq`/`te`/`tm` CLIs from this checkout (editable).
 - Console entry points: `tq = ordo.cli.query:main`, `te = ordo.cli.edit:main`, `tm = ordo.cli.maint:main`.
 

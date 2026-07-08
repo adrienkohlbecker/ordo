@@ -44,7 +44,7 @@ tm = "ordo.cli.maint:main"
 # PEP 735 dependency groups: repo-local tooling, not published as extras.
 # Exact versions are pinned by uv.lock; run via `uv run --locked`.
 [dependency-groups]
-dev = ["pytest", "pytest-timeout", "ruff"]
+dev = ["pytest", "pytest-timeout", "ruff", "pyright[nodejs]"]
 release = ["twine"]
 
 [build-system]
@@ -82,6 +82,12 @@ ignore = [
     "RUF002", # ambiguous character in a docstring
     "RUF003", # ambiguous character in a comment
 ]
+
+[tool.pyright]
+# Check against the oldest supported runtime, not the dev toolchain's 3.14.
+pythonVersion = "3.11"
+venvPath = "."
+venv = ".venv"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
