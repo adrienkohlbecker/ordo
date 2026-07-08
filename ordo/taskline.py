@@ -607,7 +607,7 @@ def parse(line: str, *, file: str | None = None, line_no: int | None = None) -> 
     # If a line carries more than one priority signifier, the Tasks plugin uses
     # the highest, not the first encountered — match that.
     found = [PRIORITY_BY_EMOJI[m.group(1)] for m in re.finditer(r"([" + PRIORITY_EMOJI + r"])" + _OPT_VS, meta)]
-    priority = max(found, key=PRIORITY_RANK.get) if found else None
+    priority = max(found, key=PRIORITY_RANK.__getitem__) if found else None
 
     return Task(
         raw=line,
@@ -617,7 +617,7 @@ def parse(line: str, *, file: str | None = None, line_no: int | None = None) -> 
         project=project,
         effort=effort,
         priority=priority,
-        priority_rank=PRIORITY_RANK.get(priority, 0),
+        priority_rank=PRIORITY_RANK[priority] if priority else 0,
         start=value(DATE_EMOJI["start"]),
         scheduled=value(DATE_EMOJI["scheduled"]) or value(SCHEDULED_ALT_EMOJI),
         due=value(DATE_EMOJI["due"]),

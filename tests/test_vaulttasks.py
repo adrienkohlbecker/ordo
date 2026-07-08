@@ -113,6 +113,7 @@ class LoadActiveWalkTest(unittest.TestCase):
         nfd_name = unicodedata.normalize("NFD", "Café")
         root = _vault({f"{nfd_name}/note.md": "- [ ] accented 🆔 aaaaaa\n"})
         task = next(t for t in _load(root) if t.id == "aaaaaa")
+        assert task.file is not None
         self.assertEqual(task.file, unicodedata.normalize("NFC", "Café/note.md"))
         self.assertNotIn("Café", task.file)  # not the decomposed form
 

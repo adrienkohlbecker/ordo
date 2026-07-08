@@ -76,7 +76,7 @@ def collect_targets_with_expectations(positional, explicit_ids, stdin_lines, loa
     sourced from an ``--id`` (or stdin id) resolution and from the 🆔 in a piped
     ``tq`` line's raw text. Raises :class:`TargetError` if nothing resolves.
     """
-    tokens = [(tok, None) for tok in positional]
+    tokens: list[tuple[str, str | None]] = [(tok, None) for tok in positional]
     for raw in stdin_lines:
         tok = first_column(raw)
         if tok:
