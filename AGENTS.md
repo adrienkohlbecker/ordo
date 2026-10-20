@@ -85,3 +85,7 @@ mise run test -- tests/test_taskline.py   # one area module; extra args pass thr
 mise run lint
 mise run check                         # lint + tests, the pre-push gate
 ```
+
+## Project notes
+
+`notes/` is the private notes repository (`project_notes` skill); keep its content out of this repository's files and commits.
