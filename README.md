@@ -57,7 +57,7 @@ tq --state in-progress                         # tasks marked [/]
 tq --count                                     # just the number
 ```
 
-**Active set.** `tq` excludes `Snippets/`, `Archive/`, and any note whose frontmatter `tags` include `#notasks` — the same filter the vault's dashboards use.
+**Active set.** `tq` excludes `Snippets/`, `Archive/`, `Repositories/` (code-repository notes), and any note whose frontmatter `tags` include `#notasks` — the same filter the vault's dashboards use.
 
 **Output formats** (leanest first; pick the cheapest that answers the question):
 

@@ -1,4 +1,4 @@
-"""Load the vault's *active* tasks by reading the markdown files directly.
+r"""Load the vault's *active* tasks by reading the markdown files directly.
 
 This is the I/O half of task querying (the pure filtering/sorting logic lives in
 ``taskquery.py``, single-line parsing in ``taskline.py``, and the pure note
@@ -9,11 +9,12 @@ scanning — frontmatter + task lines — also in ``taskquery.py``). It is share
 
     path does not include Templates
     path does not include Archive
+    path regex does not match /^Repositories\//
     filter by function ! task.file.property('tags').includes('#notasks')
 
-i.e. every task except those in Snippets/ or Archive/, or in a note whose
+i.e. every task except those in Snippets/, Archive/ or Repositories/, or in a note whose
 frontmatter ``tags`` include ``#notasks``. The folder exclusion is by **top-level
-prefix** (``Snippets/``, ``Archive/``) — intentionally stricter than the
+prefix** (``Snippets/``, ``Archive/``, ``Repositories/``) — intentionally stricter than the
 plugin's substring ``does not include`` so an incidental nested
 ``Projects/Snippets/…`` is never excluded. The ``#notasks`` set is read from each
 note's frontmatter as the walk proceeds.
@@ -41,8 +42,8 @@ import unicodedata
 from ordo import taskline, taskquery, vault
 
 # Canonical active-task exclusions, matched by top-level prefix (intentional —
-# see module docstring; only the vault-root Snippets/ and Archive/ folders).
-EXCLUDE_PREFIXES = ("Snippets/", "Archive/")
+# see module docstring; only the vault-root Snippets/, Archive/ and Repositories/ folders).
+EXCLUDE_PREFIXES = ("Snippets/", "Archive/", "Repositories/")
 NOTASKS_TAG = "#notasks"
 TASKS_PLUGIN_CONFIG = os.path.join(".obsidian", "plugins", "obsidian-tasks-plugin", "data.json")
 

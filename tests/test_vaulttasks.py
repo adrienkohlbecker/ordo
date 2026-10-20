@@ -66,18 +66,20 @@ class LoadActiveWalkTest(unittest.TestCase):
         self.assertEqual((by_id["aaaaaa"].file, by_id["aaaaaa"].line), ("Projects/Example.md", 2))
         self.assertEqual((by_id["bbbbbb"].file, by_id["bbbbbb"].line), ("Projects/Example.md", 4))
 
-    def test_excludes_templates_archive_and_notasks_and_dotdirs(self):
+    def test_excludes_templates_archive_code_and_notasks_and_dotdirs(self):
         root = _vault(
             {
                 "Daily/x.md": "- [ ] keep 🆔 keep01\n",
                 "Snippets/t.md": "- [ ] tmpl 🆔 drop01\n",
                 "Archive/c.md": "- [ ] archived 🆔 drop02\n",
+                "Repositories/sample/SOMEDAY.md": "- [ ] repo todo 🆔 drop05\n",
+                "Projects/Repositories/x.md": "- [ ] nested code folder 🆔 keep02\n",
                 "Projects/Waiting.md": '---\ntags:\n  - "#notasks"\n---\n- [ ] dash 🆔 drop03\n',
                 ".obsidian/junk.md": "- [ ] hidden 🆔 drop04\n",
             }
         )
         ids = {t.id for t in _load(root)}
-        self.assertEqual(ids, {"keep01"})
+        self.assertEqual(ids, {"keep01", "keep02"})
 
     def test_skips_file_symlink_escaping_the_vault(self):
         root = _vault({"Projects/real.md": "- [ ] inside 🆔 keep01\n"})

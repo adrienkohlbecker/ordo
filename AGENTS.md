@@ -46,7 +46,7 @@ The design splits cleanly: a **pure core** that can be wrong only in pure functi
 
 - **macOS NFC normalization.** `os.walk` returns filenames in the filesystem's Unicode form (NFD on macOS — `Café` as `e` + combining accent); paths are normalized to **NFC** so they match the vault, dashboards, and refs. Skip this and an accented path silently never matches a `🆔`/ref. `open()` accepts either form, so editing still works.
 - **Frontmatter + code fences are skipped.** `iter_task_lines` ignores task-looking lines in leading YAML frontmatter and inside ```` ``` ````/`~~~` fences — the Tasks plugin does too. Line numbers stay 1-based over `splitlines()` so they match what `vault.edit_task_line` rewrites.
-- **The active filter.** Excludes `Snippets/`, `Archive/` (top-level prefix), and any note whose frontmatter `tags` include `#notasks` (read per-note via PyYAML).
+- **The active filter.** Excludes `Snippets/`, `Archive/`, `Repositories/` (top-level prefix), and any note whose frontmatter `tags` include `#notasks` (read per-note via PyYAML).
 - **Status split is by Tasks status *type*.** `todo` is the actionable/open set (TODO + IN_PROGRESS, so `[/]` and `[!]` stay visible), `done` is the closed complement (DONE, CANCELLED, NON_TASK), `all` is both. The symbol→type map is read from the vault's `.obsidian/plugins/obsidian-tasks-plugin/data.json`, falling back to taskline's built-in defaults.
 - **Empty result is fatal.** Finding *zero* notes means the resolved root is wrong; `load_active` raises `VaultError` rather than returning `[]` (which would make every dashboard `🆔` resolve as MISSING).
 
