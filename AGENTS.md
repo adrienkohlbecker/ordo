@@ -38,8 +38,6 @@ The design splits cleanly: a **pure core** that can be wrong only in pure functi
 - Keep changes small and behavior-focused; this is intentionally a compact CLI.
 - Preserve compatibility with the on-disk task format and the Obsidian Tasks signifiers unless the user explicitly asks for a breaking change.
 - When touching parsing, query/sort, target resolution, or the vault walk, add or update regression tests in the relevant `tests/test_<area>.py` module.
-- Document functions with docstrings, written for an intermediate Python reader new to this tool: what it does, why its contract matters, and any non-obvious inputs, outputs, side effects, or failure modes.
-- Keep comments sparse and load-bearing — non-obvious paths (atomic writes, parsing, NFC normalization, compatibility shims), not obvious assignments.
 
 ## Footguns (the expensive-to-rediscover ones)
 
