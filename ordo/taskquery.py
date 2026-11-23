@@ -410,6 +410,7 @@ def query(
     unscheduled: bool = False,
     hide_future_start: bool = False,
     grep: str | None = None,
+    path: str | None = None,
     exclude_ids=(),
     dependency_index=None,
 ):
@@ -427,7 +428,8 @@ def query(
     tasks whose ``🛫`` start date is after ``today`` (not yet startable — mirrors
     the weekly plan's ``starts on or before today`` gate); a task with no start
     date is always kept. ``grep`` is a case-insensitive substring matched against
-    the raw line. ``exclude_ids`` drops tasks by id.
+    the raw line. ``path`` is a substring of the task's vault-relative file path
+    (the plugin's ``path includes``). ``exclude_ids`` drops tasks by id.
     """
     project = project.removeprefix("#p/") if isinstance(project, str) else project
     effort = effort.lstrip("#") if isinstance(effort, str) else effort
@@ -476,6 +478,8 @@ def query(
         if hide_future_start and t.start is not None and t.start > today:
             continue
         if needle is not None and needle not in t.raw.casefold():
+            continue
+        if path is not None and path not in (t.file or ""):
             continue
         if exclude and t.id in exclude:
             continue

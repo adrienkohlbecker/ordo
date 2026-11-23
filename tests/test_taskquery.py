@@ -187,6 +187,12 @@ class Query(unittest.TestCase):
         self.assertEqual({t.id for t in tq.query(CORPUS, today=TODAY, grep="draft")}, {"aaaaaa"})
         self.assertEqual({t.id for t in tq.query(CORPUS, today=TODAY, grep="DRAFT")}, {"aaaaaa"})
 
+    def test_path(self):
+        todo = task("- [ ] repo task 🆔 hhhhhh", file="Repositories/example/TODO.md")
+        elsewhere = task("- [ ] area task 🆔 iiiiii", file="Projects/Sample.md")
+        got = tq.query([todo, elsewhere], today=TODAY, path="Repositories/example/")
+        self.assertEqual([t.id for t in got], ["hhhhhh"])
+
     def test_exclude_ids(self):
         got = tq.query(CORPUS, today=TODAY, project="alpha", exclude_ids=["ffffff"])
         self.assertEqual({t.id for t in got}, {"aaaaaa", "dddddd"})

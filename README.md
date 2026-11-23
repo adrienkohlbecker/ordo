@@ -54,6 +54,7 @@ tq --due overdue --fields ref,due,priority,description
 tq --week next                                 # scheduled/due/start land next week
 tq --unscheduled --project beta             # backlog not yet on any plan
 tq --state in-progress                         # tasks marked [/]
+tq --path Repositories/example/TODO.md                    # one note's tasks
 tq --count                                     # just the number
 ```
 
@@ -68,7 +69,7 @@ tq --count                                     # just the number
 
 **Start dates gate visibility.** A task whose `🛫` start date is in the future is hidden by default (it's not yet startable); `--start`/`--week`/`--include-future-start` reveal it.
 
-See `tq --help` for the full filter set (`--tag`, `--effort`, `--recurring`, `--blocked`, `--has-id`, `--scheduled`/`--due`/`--start` date specs, `--grep`, `--exclude-id`, `--sort`).
+See `tq --help` for the full filter set (`--tag`, `--effort`, `--recurring`, `--blocked`, `--has-id`, `--scheduled`/`--due`/`--start` date specs, `--grep`, `--path`, `--exclude-id`, `--sort`).
 
 ## Editing — `te`
 

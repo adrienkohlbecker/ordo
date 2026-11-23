@@ -17,6 +17,7 @@ Examples:
     tq --state in-progress         # tasks marked [/]
     tq --state open                # actionable: [ ], [/], [!]
     tq --grep draft --fields ref,due,priority,description
+    tq --path Repositories/example/TODO.md    # one note's tasks (here a repository's list)
 """
 
 from __future__ import annotations
@@ -164,6 +165,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="also show tasks whose 🛫 start date is in the future (hidden by default; implied by --start/--week)",
     )
     f.add_argument("--grep", metavar="TEXT", help="case-insensitive substring of the raw line")
+    f.add_argument("--path", metavar="TEXT", help="substring of the note's vault path, e.g. Repositories/example/TODO.md")
     f.add_argument(
         "--exclude-id", action="append", default=[], metavar="ID", help="drop tasks with this id (repeatable)"
     )
@@ -262,6 +264,7 @@ def run(args, today: str) -> None:
         # explicit override.
         hide_future_start=not (args.include_future_start or args.start is not None or args.week is not None),
         grep=args.grep,
+        path=args.path,
         exclude_ids=args.exclude_id,
         dependency_index=dependency_index,
     )
