@@ -72,14 +72,17 @@ class LoadActiveWalkTest(unittest.TestCase):
                 "Daily/x.md": "- [ ] keep 🆔 keep01\n",
                 "Snippets/t.md": "- [ ] tmpl 🆔 drop01\n",
                 "Archive/c.md": "- [ ] archived 🆔 drop02\n",
-                "Repositories/sample/SOMEDAY.md": "- [ ] repo todo 🆔 drop05\n",
+                "Repositories/sample/SOMEDAY.md": "- [ ] repo backlog 🆔 drop05\n",
+                "Repositories/sample/TODO.md": "- [ ] repo todo 🆔 keep03\n",
+                "Repositories/sample/archive/TODO.md": "- [ ] nested todo 🆔 drop06\n",
+                "Repositories/TODO.md": "- [ ] no repo 🆔 drop07\n",
                 "Projects/Repositories/x.md": "- [ ] nested code folder 🆔 keep02\n",
                 "Projects/Waiting.md": '---\ntags:\n  - "#notasks"\n---\n- [ ] dash 🆔 drop03\n',
                 ".obsidian/junk.md": "- [ ] hidden 🆔 drop04\n",
             }
         )
         ids = {t.id for t in _load(root)}
-        self.assertEqual(ids, {"keep01", "keep02"})
+        self.assertEqual(ids, {"keep01", "keep02", "keep03"})
 
     def test_skips_file_symlink_escaping_the_vault(self):
         root = _vault({"Projects/real.md": "- [ ] inside 🆔 keep01\n"})

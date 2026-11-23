@@ -50,8 +50,9 @@ date SPEC grammar (--scheduled / --due / --start):
   leading dash): priority due scheduled start created cancelled project effort
   file line description id. Missing values sort last.
 
-active set: every incomplete task except those under Snippets/, Archive/ or Repositories/ or in
-  a note whose frontmatter tags include #notasks. Tasks whose 🛫 start date is in
+active set: every incomplete task except those under Snippets/, Archive/ or Repositories/ (bar
+  each repository's Repositories/<repo>/TODO.md) or in a note whose frontmatter tags
+  include #notasks. Tasks whose 🛫 start date is in
   the future are hidden unless --start, --week, or --include-future-start is given.
 
 {VAULT_ROOT_EPILOG}"""

@@ -9,12 +9,14 @@ scanning — frontmatter + task lines — also in ``taskquery.py``). It is share
 
     path does not include Templates
     path does not include Archive
-    path regex does not match /^Repositories\//
+    path regex does not match /^Repositories\/(?![^\/]+\/TODO\.md$)/
     filter by function ! task.file.property('tags').includes('#notasks')
 
 i.e. every task except those in Snippets/, Archive/ or Repositories/, or in a note whose
-frontmatter ``tags`` include ``#notasks``. The folder exclusion is by **top-level
-prefix** (``Snippets/``, ``Archive/``, ``Repositories/``) — intentionally stricter than the
+frontmatter ``tags`` include ``#notasks``. ``Repositories/<repo>/`` holds a code
+repository's private notes, where only ``Repositories/<repo>/TODO.md`` — the repository's
+task list — is active. The folder exclusion is by **top-level prefix**
+(``Snippets/``, ``Archive/``, ``Repositories/``) — intentionally stricter than the
 plugin's substring ``does not include`` so an incidental nested
 ``Projects/Snippets/…`` is never excluded. The ``#notasks`` set is read from each
 note's frontmatter as the walk proceeds.
@@ -44,6 +46,8 @@ from ordo import taskline, taskquery, vault
 # Canonical active-task exclusions, matched by top-level prefix (intentional —
 # see module docstring; only the vault-root Snippets/, Archive/ and Repositories/ folders).
 EXCLUDE_PREFIXES = ("Snippets/", "Archive/", "Repositories/")
+# The one active note under Repositories/: each code repository's task list.
+CODE_TODO_RE = re.compile(r"Repositories/[^/]+/TODO\.md")
 NOTASKS_TAG = "#notasks"
 TASKS_PLUGIN_CONFIG = os.path.join(".obsidian", "plugins", "obsidian-tasks-plugin", "data.json")
 
@@ -239,7 +243,7 @@ def load_active(status: str = "todo", root: str | None = None) -> list[taskline.
     seen_any_note = False
     for relpath, abspath in iter_markdown_files(root):
         seen_any_note = True
-        if any(relpath.startswith(prefix) for prefix in EXCLUDE_PREFIXES):
+        if relpath.startswith(EXCLUDE_PREFIXES) and not CODE_TODO_RE.fullmatch(relpath):
             continue
         try:
             with open(abspath, encoding="utf-8") as fh:
