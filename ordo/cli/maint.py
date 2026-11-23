@@ -7,12 +7,14 @@ Examples:
     tm --resolve aaaaaa,bbbbbb
     tm --duplicate-ids
     tm --check-dashboard Braindump.md
+    tm --new-id
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import secrets
 import sys
 
 from ordo import __version__, taskquery, vault, vaulttasks
@@ -43,13 +45,14 @@ def build_parser() -> argparse.ArgumentParser:
         allow_abbrev=False,
     )
     p.add_argument("--version", action="version", version=f"%(prog)s (ordo {__version__})")
-    # tm's three operations are a required mutually-exclusive flag group rather
+    # tm's operations are a required mutually-exclusive flag group rather
     # than subparsers (as te uses): they take no positional operands beyond a
     # single value, so flags keep the tiny tool's surface flat and discoverable.
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--resolve", metavar="IDS", help="look up comma-separated ids -> file:line")
     mode.add_argument("--duplicate-ids", action="store_true", help="list ids carried by more than one task")
     mode.add_argument("--check-dashboard", metavar="FILE", help="verify a dashboard's 🆔 references")
+    mode.add_argument("--new-id", action="store_true", help="print a fresh 🆔 no task carries yet")
     add_vault_arg(p)
     return p
 
@@ -80,6 +83,11 @@ def duplicate_ids(root: str) -> int:
     for i, ts in sorted(dups.items()):
         for t in ts:
             print(f"{i}\t{t.file}:{t.line}\t{t.description}")
+    return 0
+
+
+def new_id(root: str) -> int:
+    print(taskquery.new_id(vaulttasks.load_active("all", root=root), secrets))
     return 0
 
 
@@ -122,6 +130,8 @@ def main() -> None:
             sys.exit(resolve(args.resolve, root))
         if args.duplicate_ids:
             sys.exit(duplicate_ids(root))
+        if args.new_id:
+            sys.exit(new_id(root))
         if args.check_dashboard:
             sys.exit(check_dashboard(args.check_dashboard, root))
     except (vaulttasks.VaultError, vault.RefError) as exc:

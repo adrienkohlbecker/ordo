@@ -1,6 +1,7 @@
 """Unit tests for the pure query/sort/dashboard logic in taskquery.py."""
 
 import os
+import random
 import unittest
 
 import pytest
@@ -426,6 +427,12 @@ class Dashboards(unittest.TestCase):
         dup = [*CORPUS, task("- [ ] Another bbbbbb #p/x 🆔 bbbbbb", line_no=9)]
         results = tq.check_dashboard("['bbbbbb'].includes(task.id)", dup)
         self.assertEqual(results[0]["status"], "DUPLICATE")
+
+    def test_new_id_skips_ids_in_use(self):
+        seeded = tq.new_id([], random.Random(1))
+        self.assertRegex(seeded, r"^[a-z0-9]{6}$")
+        taken = [task(f"- [ ] taken 🆔 {seeded}")]
+        self.assertNotEqual(tq.new_id(taken, random.Random(1)), seeded)
 
     def test_duplicate_ids(self):
         dup = [*CORPUS, task("- [ ] clone #p/x 🆔 aaaaaa", line_no=9)]

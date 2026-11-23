@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import re
+import string
 
 import yaml
 
@@ -581,6 +582,25 @@ def index_by_id(tasks) -> dict[str, list[taskline.Task]]:
         if t.id:
             by_id.setdefault(t.id, []).append(t)
     return by_id
+
+
+ID_ALPHABET = string.ascii_lowercase + string.digits
+ID_LENGTH = 6
+
+
+def new_id(tasks, rng) -> str:
+    """A fresh ``🆔`` that no task in ``tasks`` carries.
+
+    Lowercase letters and digits only: a subset of the Tasks plugin's id
+    alphabet that never needs quoting in a shell or a dashboard array. ``rng``
+    supplies ``choice`` (``secrets`` in the CLI, a seeded ``random.Random`` in
+    tests).
+    """
+    taken = index_by_id(tasks)
+    while True:
+        candidate = "".join(rng.choice(ID_ALPHABET) for _ in range(ID_LENGTH))
+        if candidate not in taken:
+            return candidate
 
 
 def duplicate_ids(tasks) -> dict[str, list[taskline.Task]]:

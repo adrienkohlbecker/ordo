@@ -99,6 +99,7 @@ tq --project alpha --grep draft | te cancel --stdin --dry-run
 ```bash
 tm --resolve k3m9p2,x7q4wd          # ids -> file:line
 tm --duplicate-ids                  # ids carried by >1 task (break id references)
+tm --new-id                         # a fresh 🆔 no task carries, for a new task line
 tm --check-dashboard Plans/2026-W26.md
 ```
 
