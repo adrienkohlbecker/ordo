@@ -84,6 +84,11 @@ class LoadActiveWalkTest(unittest.TestCase):
         ids = {t.id for t in _load(root)}
         self.assertEqual(ids, {"keep01", "keep02", "keep03"})
 
+    def test_loads_the_lines_indented_under_a_task_as_its_notes(self):
+        root = _vault({"Projects/a.md": "- [ ] noted 🆔 keep01\n    - already booked\n- [ ] bare 🆔 keep02\n"})
+        notes = {t.id: t.notes for t in _load(root)}
+        self.assertEqual(notes, {"keep01": ["- already booked"], "keep02": []})
+
     def test_skips_file_symlink_escaping_the_vault(self):
         root = _vault({"Projects/real.md": "- [ ] inside 🆔 keep01\n"})
         outside = _mktemp()

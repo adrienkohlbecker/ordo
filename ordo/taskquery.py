@@ -288,6 +288,27 @@ def iter_task_lines(text: str):
     return out
 
 
+def notes_below(lines: list[str], line_no: int) -> list[str]:
+    """The lines indented under the task at 1-based ``line_no``, stripped.
+
+    A task's notes are the lines that follow it with deeper indentation than
+    its own (sub-bullets, continuation text, sub-tasks), up to the first blank
+    line or line at the task's level. The Tasks plugin shows none of them, which
+    makes them the place for remarks about a task that are not part of it.
+    """
+
+    def indent(line: str) -> int:
+        return len(line) - len(line.lstrip())
+
+    base = indent(lines[line_no - 1])
+    notes = []
+    for line in lines[line_no:]:
+        if not line.strip() or indent(line) <= base:
+            break
+        notes.append(line.strip())
+    return notes
+
+
 # ---------------------------------------------------------------------------
 # Filtering
 # ---------------------------------------------------------------------------

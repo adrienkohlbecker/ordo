@@ -576,6 +576,22 @@ class NoteParsing(unittest.TestCase):
             [(6, "- [ ] root"), (7, "- [x] nested 🆔 aaaaaa")],
         )
 
+    def test_notes_below_collects_deeper_lines_until_task_level(self):
+        lines = [
+            "- [ ] first",
+            "    - already fitted",
+            "      details",
+            "- [ ] second",
+            "",
+            "    - after a blank line",
+            "  - [ ] nested",
+            "    - under nested",
+            "  - sibling",
+        ]
+        self.assertEqual(tq.notes_below(lines, 1), ["- already fitted", "details"])
+        self.assertEqual(tq.notes_below(lines, 4), [])
+        self.assertEqual(tq.notes_below(lines, 7), ["- under nested"])
+
     def test_iter_task_lines_skips_frontmatter_and_fences(self):
         text = (
             "---\n- [ ] not a task (frontmatter)\n---\n"

@@ -540,7 +540,8 @@ class Task:
     from the ``#p/…``/``#t…`` tags, which also remain in ``tags``. Date fields
     and ``id``/``recurrence``/``on_completion`` are ``None`` when absent.
     ``priority_rank`` is sortable (5 = highest … 1 = lowest, 0 = unset).
-    ``file``/``line`` are populated by the loader, not by :func:`parse`.
+    ``file``/``line`` and ``notes`` (the lines indented under the task) are
+    populated by the loader, not by :func:`parse`.
     """
 
     raw: str
@@ -564,6 +565,7 @@ class Task:
     block_ref: str = ""
     file: str | None = None
     line: int | None = None
+    notes: list[str] = field(default_factory=list)
 
     @property
     def done(self) -> bool:

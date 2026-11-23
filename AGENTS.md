@@ -17,7 +17,7 @@ The design splits cleanly: a **pure core** that can be wrong only in pure functi
 
 ## Architecture choices
 
-**Pure core, thin CLIs, isolated I/O.** All the logic that can be wrong lives in side-effect-free functions (`taskline`, `taskquery`, `taskedit`), including the note scanning (`taskquery.parse_frontmatter`/`iter_task_lines`), which take a note's text and return data. The two I/O modules are deliberately tiny: `vault.py` (one file read-modify-write) and `vaulttasks.py` (walk the vault, read each note, delegate the parsing).
+**Pure core, thin CLIs, isolated I/O.** All the logic that can be wrong lives in side-effect-free functions (`taskline`, `taskquery`, `taskedit`), including the note scanning (`taskquery.parse_frontmatter`/`iter_task_lines`/`notes_below`, the last collecting the lines indented under a task for `tq --notes`), which take a note's text and return data. The two I/O modules are deliberately tiny: `vault.py` (one file read-modify-write) and `vaulttasks.py` (walk the vault, read each note, delegate the parsing).
 
 **`today` is always injected, never read from the clock.** Every date-aware function takes `today="YYYY-MM-DD"` as a parameter; the CLIs fill it from `datetime.date.today()`, tests pass a fixed value. Don't reintroduce `date.today()` into the libs — it makes tests non-deterministic.
 

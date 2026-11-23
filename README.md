@@ -56,6 +56,7 @@ tq --unscheduled --project beta             # backlog not yet on any plan
 tq --state in-progress                         # tasks marked [/]
 tq --path Repositories/example/TODO.md                    # one note's tasks
 tq --count                                     # just the number
+tq --path Repositories/example/TODO.md --notes            # with the lines indented under each task
 ```
 
 **Active set.** `tq` excludes `Snippets/`, `Archive/`, `Repositories/` (code-repository notes, except each repository's task list `Repositories/<repo>/TODO.md`), and any note whose frontmatter `tags` include `#notasks` — the same filter the vault's dashboards use.
@@ -66,6 +67,9 @@ tq --count                                     # just the number
 - `--fields a,b,c` — TSV projection with a header row (`--no-header` to omit, e.g. piping into `te --stdin`)
 - `--json` — compact ndjson, one record per line
 - `--count` — the count only
+- `--notes` — the default format, each task followed by its notes
+
+**Notes under a task.** Lines indented under a task (sub-bullets, continuation text) are invisible to the Tasks plugin's queries, so they are a handy place for remarks about a task: "already done", a correction, a contact. `--notes` prints them under each task; `--json` and `--fields` carry them as `notes`.
 
 **Start dates gate visibility.** A task whose `🛫` start date is in the future is hidden by default (it's not yet startable); `--start`/`--week`/`--include-future-start` reveal it.
 

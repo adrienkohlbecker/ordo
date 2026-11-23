@@ -225,7 +225,8 @@ def load_active(status: str = "todo", root: str | None = None) -> list[taskline.
 
     ``status`` is ``"todo"`` (default), ``"done"``, or ``"all"`` (see
     :func:`_status_matches`). Each task's ``file`` is the NFC vault-relative path
-    and ``line`` is its 1-based line number. A task without an explicit ``➕``
+    and ``line`` is its 1-based line number; ``notes`` holds the lines indented
+    under it. A task without an explicit ``➕``
     created date has one inferred — for a recurring task, from its ``🛫`` start
     date; otherwise from its note (a date in the file name, else the note's
     ``created`` frontmatter, read here for free alongside the ``#notasks`` check).
@@ -261,6 +262,7 @@ def load_active(status: str = "todo", root: str | None = None) -> list[taskline.
         if notasks_tag in taskquery.frontmatter_tags(meta):
             continue
         inferred_created = taskquery.created_from_filename(relpath) or taskquery.frontmatter_created(meta)
+        lines = text.splitlines()
         for line_no, line in taskquery.iter_task_lines(text):
             if global_filter and global_filter not in line:
                 # The plugin's global filter: a checkbox line counts as a task
@@ -269,6 +271,7 @@ def load_active(status: str = "todo", root: str | None = None) -> list[taskline.
             task = taskline.parse(line, file=relpath, line_no=line_no)
             if not _status_matches(task.status, status):
                 continue
+            task.notes = taskquery.notes_below(lines, line_no)
             if task.created is None:
                 # A recurring task's 🛫 start anchors when the series began — a
                 # better "created" signal than the note it lives in (recurring

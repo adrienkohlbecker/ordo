@@ -8,6 +8,7 @@ Output formats, leanest first (designed for low-token agent consumption):
     --fields a,b,c   TSV projection (1 header row) — when you want set columns
     --json           compact ndjson, one task/line — for programmatic post-processing
     --count          just the number
+    --notes          default format plus the lines indented under each task
 
 Examples:
     tq --project alpha --min-priority high
@@ -18,6 +19,7 @@ Examples:
     tq --state open                # actionable: [ ], [/], [!]
     tq --grep draft --fields ref,due,priority,description
     tq --path Repositories/example/TODO.md    # one note's tasks (here a repository's list)
+    tq --path Repositories/example/TODO.md --notes   # with the remarks written under them
 """
 
 from __future__ import annotations
@@ -180,6 +182,11 @@ def build_parser() -> argparse.ArgumentParser:
     out.add_argument("--fields", metavar="A,B,C", help="TSV of these fields (with header row)")
     out.add_argument("--json", action="store_true", help="compact ndjson, one record per line")
     out.add_argument("--count", action="store_true", help="print the count only")
+    out.add_argument(
+        "--notes",
+        action="store_true",
+        help="default format, each task followed by the lines indented under it (for reading, not for --stdin)",
+    )
     o.add_argument(
         "--no-header", action="store_true", help="omit the --fields header row (for piping into task-edit --stdin)"
     )
@@ -208,6 +215,9 @@ def emit(tasks, args) -> None:
         return
     for t in tasks:
         print(f"{t.file}:{t.line}\t{t.raw}")
+        if args.notes:
+            for note in t.notes:
+                print(f"    {note}")
 
 
 def main() -> None:
