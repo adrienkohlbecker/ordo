@@ -622,6 +622,28 @@ class NoteParsing(unittest.TestCase):
         text = "> ```tasks\n> - [ ] quoted fenced\n> ```\n- [ ] real\n"
         self.assertEqual([t[1] for t in tq.iter_task_lines(text)], ["- [ ] real"])
 
+    def test_iter_headings_levels_and_text(self):
+        text = "# Todo\n\nprose\n\n## Section one\n- [ ] a\n### Deeper (2026-01-01)\n"
+        self.assertEqual(
+            tq.iter_headings(text),
+            [(1, 1, "Todo"), (5, 2, "Section one"), (7, 3, "Deeper (2026-01-01)")],
+        )
+
+    def test_iter_headings_skips_frontmatter_fences_and_prose_hashes(self):
+        text = "---\n# in frontmatter\n---\n```sh\n# a comment\n```\n#tag not a heading\n ## indented\n## Real\n"
+        self.assertEqual(tq.iter_headings(text), [(9, 2, "Real")])
+
+    def test_heading_for_line_nearest_section(self):
+        headings = tq.iter_headings("# Todo\n\n- [ ] above\n\n## A\n- [ ] in a\n## B\n- [ ] in b\n")
+        self.assertIsNone(tq.heading_for_line(headings, 3))
+        self.assertEqual(tq.heading_for_line(headings, 6), "A")
+        self.assertEqual(tq.heading_for_line(headings, 8), "B")
+
+    def test_heading_for_line_h1_resets_section(self):
+        headings = tq.iter_headings("## A\n- [ ] in a\n# Another title\n- [ ] under title\n")
+        self.assertEqual(tq.heading_for_line(headings, 2), "A")
+        self.assertIsNone(tq.heading_for_line(headings, 4))
+
 
 class VaultTasks(unittest.TestCase):
     @pytest.fixture(autouse=True)

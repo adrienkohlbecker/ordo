@@ -265,7 +265,17 @@ def iter_task_lines(text: str):
     one that opened it (CommonMark's rule), so an inner ```` ``` ```` does not
     prematurely end an outer ```` ```` ```` block and leak its contents.
     """
-    out = []
+    return [(line_no, line.strip()) for line_no, line in iter_content_lines(text) if taskline.is_task_line(line)]
+
+
+def iter_content_lines(text: str):
+    """Yield ``(line_no, line)`` for each line outside frontmatter and code fences.
+
+    The single scanner behind :func:`iter_task_lines` and :func:`iter_headings`,
+    so both skip the same regions the Tasks plugin ignores. ``line_no`` is
+    1-based over ``str.splitlines()``; lines are yielded unmodified. Fence
+    delimiter lines themselves are not content.
+    """
     in_frontmatter = False
     fence = None  # (char, length) of the open code fence, or None
     for line_no, line in enumerate(text.splitlines(), 1):
@@ -281,11 +291,50 @@ def iter_task_lines(text: str):
         if fence is None:
             if m:
                 fence = (m.group(1)[0], len(m.group(1)))
-            elif taskline.is_task_line(line):
-                out.append((line_no, stripped))
+            else:
+                yield line_no, line
         elif m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
             fence = None
+
+
+# An ATX heading at the start of the line (the vault's style; an indented or
+# quoted `#` is prose). Group 1 is the marker run (level), group 2 the text.
+HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
+
+# Headings of this level or deeper are *sections* a task can live under. Level 1
+# is the note's title (`# Todo`), not a category, so a task above every `##` has
+# no heading.
+SECTION_MIN_LEVEL = 2
+
+
+def iter_headings(text: str) -> list[tuple[int, int, str]]:
+    """``(line_no, level, text)`` for each ATX heading, in note order.
+
+    Skips frontmatter and fenced code blocks (:func:`iter_content_lines`), so a
+    ``# comment`` inside a shell example is not read as a section.
+    """
+    out = []
+    for line_no, line in iter_content_lines(text):
+        m = HEADING_RE.match(line)
+        if m:
+            out.append((line_no, len(m.group(1)), m.group(2)))
     return out
+
+
+def heading_for_line(headings: list[tuple[int, int, str]], line_no: int) -> str | None:
+    """The section heading the line at ``line_no`` sits under, or ``None``.
+
+    ``headings`` is :func:`iter_headings` output for the same text. The section
+    is the nearest preceding heading of :data:`SECTION_MIN_LEVEL` or deeper; a
+    level-1 heading starts a new title region, so it resets to ``None`` rather
+    than leaking the previous section past it.
+    """
+    current = None
+    for n, level, heading_text in headings:
+        if n > line_no:
+            break
+        current = heading_text if level >= SECTION_MIN_LEVEL else None
+    return current
 
 
 def notes_below(lines: list[str], line_no: int) -> list[str]:
