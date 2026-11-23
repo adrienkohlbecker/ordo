@@ -10,7 +10,7 @@ Three commands:
 | Command | Alias of | Does |
 |---|---|---|
 | `tq` | task-query | Filter/sort the active backlog by project, priority, dates, week, state, id |
-| `te` | task-edit  | Edit tasks — set metadata, complete, cancel, supersede, set status — by ref or `🆔` |
+| `te` | task-edit  | Edit tasks — set metadata, complete, cancel, supersede, set status, add or move under a heading — by ref or `🆔` |
 | `tm` | task-maint | Resolve ids, find duplicate ids, check curated dashboards, list edits since the last review |
 
 > **The name:** an *ordo* is the little booklet that lists, for each day, exactly which offices are to be said — *what to do next, today, in order*. A tool that pulls the day's tasks into a small ordered list is, fittingly, an ordo.
@@ -87,7 +87,15 @@ te supersede --id 9f2k1a            # the "mark duplicate" idiom: [>] + ❌ toda
 te status --id k3m9p2 --to in-progress
 ```
 
-Subcommands: `set` (metadata — tags, priority, dates, id, recurrence, on-completion, depends), `complete` (`--toggle`/`--undo`), `cancel`, `supersede`, `status --to <char|name>`. `--dry-run` previews without writing.
+Subcommands: `set` (metadata — tags, priority, dates, id, recurrence, on-completion, depends), `complete` (`--toggle`/`--undo`), `cancel`, `supersede`, `status --to <char|name>`, `add` and `move` (see below). `--dry-run` previews without writing.
+
+**Headings.** A note can group its tasks under `##` section headings. `te add NOTE TEXT` appends a new task line (TEXT without the leading `- [ ] `) at the end of the `--under` section, or above every section without it; `te move` relocates existing tasks — with the lines indented under them — to the end of a section (`--under HEADING`) or above every section (`--no-heading`). Headings match by exact text; a missing one is an error listing the sections, unless `--create-heading` appends it to the note. `tq --fields heading` shows each task's section.
+
+```bash
+te add Repositories/example/TODO.md 'ordo: Fix the thing #p/example #t1 🔽 🆔 k3m9p2' --under Bugs
+te move --id k3m9p2 --id 3x6c54 --under 'Later' --create-heading
+te move --id k3m9p2 --no-heading
+```
 
 **Batch** by composing with `tq` — `te` reads the first tab-column of each `--stdin` line:
 

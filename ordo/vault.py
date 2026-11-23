@@ -77,38 +77,35 @@ def _atomic_write(path: str, text: str, mode: int) -> None:
         raise
 
 
-def edit_task_line(root, ref, transform, *, dry_run=False, expect_id=None):
-    """Apply ``transform(line) -> line`` to the task at ``ref`` under ``root``.
+def _read_note(root, path):
+    """Read the note at vault-relative ``path`` for a later line-level rewrite.
 
-    Returns ``(original, edited, written)``. Raises :class:`RefError` for a bad
-    ref/range or a path escaping the vault, ``FileNotFoundError`` if the file is
-    missing, and :class:`taskline.TaskLineError` (from the transform) for invalid
-    edits.
-
-    When ``expect_id`` is given (the stable ``🆔`` the caller resolved this ref
-    from), the target line must still carry that id or :class:`RefError` is
-    raised — a guard against editing a neighbour when a line number has drifted.
-
-    The write is atomic (:func:`_atomic_write`), so a concurrent reader (Obsidian,
-    a sync client) never sees a half-written note.
+    Returns ``(full, lines, newline, had_trailing, mode)`` — everything needed
+    to write the lines back byte-faithfully (newline style, trailing newline,
+    permission bits).
     """
-    path, line_no = split_ref(ref)
     full = resolve_within(root, path)
-
     with open(full, encoding="utf-8") as fh:
         content = fh.read()
         mode = os.fstat(fh.fileno()).st_mode & 0o777
-
     newline = "\r\n" if "\r\n" in content else "\n"
     had_trailing = content.endswith(("\n", "\r"))
-    lines = content.splitlines()
+    return full, content.splitlines(), newline, had_trailing, mode
+
+
+def check_task_line(path, lines, line_no, expect_id=None) -> str:
+    """Validate that ``lines[line_no - 1]`` is an editable task line; return it.
+
+    Raises :class:`RefError` when the line is out of range or not a task line,
+    and — when ``expect_id`` is given (the stable ``🆔`` the caller resolved
+    this target from) — when the line no longer carries that id: a guard
+    against editing a neighbour after the line number has drifted.
+    """
     if not 1 <= line_no <= len(lines):
         raise RefError(f"{path} has {len(lines)} lines; no line {line_no}")
-
     original = lines[line_no - 1]
     if not taskline.is_task_line(original):
         raise RefError(f"{path}:{line_no} is not a task line:\n  {original}")
-
     if expect_id is not None:
         found = taskline.parse(original).id
         if found != expect_id:
@@ -116,6 +113,42 @@ def edit_task_line(root, ref, transform, *, dry_run=False, expect_id=None):
                 f"{path}:{line_no} drifted: expected 🆔 {expect_id}, found "
                 f"{found or 'none'} — re-resolve the ref (line numbers move)"
             )
+    return original
+
+
+def rewrite_note(root, path, transform, *, dry_run=False):
+    """Apply ``transform(lines) -> (new_lines, result)`` to the whole note.
+
+    The line-count-changing counterpart of :func:`edit_task_line`, for edits
+    that insert, remove or reorder lines. Returns ``(result, written)``;
+    whatever ``transform`` raises propagates. The write preserves the newline
+    style and trailing newline and is atomic (:func:`_atomic_write`), so a
+    concurrent reader (Obsidian, a sync client) never sees a half-written note.
+    """
+    full, lines, newline, had_trailing, mode = _read_note(root, path)
+    new_lines, result = transform(lines)
+    written = False
+    if new_lines != lines and not dry_run:
+        out = newline.join(new_lines) + (newline if had_trailing else "")
+        _atomic_write(full, out, mode)
+        written = True
+    return result, written
+
+
+def edit_task_line(root, ref, transform, *, dry_run=False, expect_id=None):
+    """Apply ``transform(line) -> line`` to the task at ``ref`` under ``root``.
+
+    Returns ``(original, edited, written)``. Raises :class:`RefError` for a bad
+    ref/range or a path escaping the vault, ``FileNotFoundError`` if the file is
+    missing, and :class:`taskline.TaskLineError` (from the transform) for invalid
+    edits. ``expect_id`` guards against line drift (:func:`check_task_line`).
+
+    The write is atomic (:func:`_atomic_write`), so a concurrent reader (Obsidian,
+    a sync client) never sees a half-written note.
+    """
+    path, line_no = split_ref(ref)
+    full, lines, newline, had_trailing, mode = _read_note(root, path)
+    original = check_task_line(path, lines, line_no, expect_id)
 
     edited = transform(original)
     written = False
