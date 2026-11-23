@@ -1,4 +1,4 @@
-"""Maintenance tools for id-based dashboards and task references.
+"""Maintenance tools for id-based dashboards, task references and reviews.
 
 These commands are intentionally separate from ``tq`` so everyday task querying
 stays small, while dashboard repair/audit operations remain available.
@@ -8,19 +8,26 @@ Examples:
     tm --duplicate-ids
     tm --check-dashboard Braindump.md
     tm --new-id
+    tm --changes                   # what changed since the last review
+    tm --mark-reviewed             # record the tasks as reviewed
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
+import hashlib
+import json
 import os
 import secrets
 import sys
+import tempfile
 
-from ordo import __version__, taskquery, vault, vaulttasks
+from ordo import __version__, taskquery, taskreview, vault, vaulttasks
 from ordo.cli import VAULT_ROOT_EPILOG, add_vault_arg
 
 DASHBOARD_MAX_BYTES = 1_000_000
+BASELINE_VERSION = 1
 
 EPILOG = f"""\
 --check-dashboard reports each 🆔 reference in a dashboard's
@@ -31,6 +38,13 @@ EPILOG = f"""\
   REPEAT     referenced again in this dashboard (informational: same task, many views)
   DONE       resolves, task is completed        (expected: dashboards keep them visible)
   CANCELLED / MIGRATED   resolves to a [-] / [>] task   (informational)
+
+--changes compares every task to the baseline --mark-reviewed last recorded and
+prints the ones that differ: added, removed, moved, edited, notes (the lines
+indented under it), or its new state (done, cancelled, …). Old text is marked
+`-`, new text `+`. Notes are not versioned, so this is the only record of an
+edit made in Obsidian. --path limits both to the notes whose vault path
+contains TEXT; the baseline lives outside the vault (see --baseline).
 
 {VAULT_ROOT_EPILOG}"""
 
@@ -53,8 +67,94 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--duplicate-ids", action="store_true", help="list ids carried by more than one task")
     mode.add_argument("--check-dashboard", metavar="FILE", help="verify a dashboard's 🆔 references")
     mode.add_argument("--new-id", action="store_true", help="print a fresh 🆔 no task carries yet")
+    mode.add_argument("--changes", action="store_true", help="list the tasks changed since the last review")
+    mode.add_argument("--mark-reviewed", action="store_true", help="record the tasks as they are now as reviewed")
+    p.add_argument("--path", metavar="TEXT", help="limit --changes/--mark-reviewed to notes whose vault path has TEXT")
+    p.add_argument(
+        "--baseline",
+        metavar="FILE",
+        help="the review baseline (default: one file per vault under $XDG_STATE_HOME/ordo, else ~/.local/state/ordo)",
+    )
     add_vault_arg(p)
     return p
+
+
+def default_baseline_path(root: str) -> str:
+    """The baseline file of the vault at ``root``, outside the vault itself."""
+    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    digest = hashlib.sha256(root.encode()).hexdigest()[:8]
+    return os.path.join(state, "ordo", f"baseline_{os.path.basename(root)}_{digest}.json")
+
+
+def load_baseline(path: str) -> dict | None:
+    """The recorded baseline, or ``None`` when no review was ever recorded.
+
+    Raises ``ValueError`` on a file that is not a baseline of this version: a
+    comparison against a half-read baseline would report edits that never
+    happened.
+    """
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        return None
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"baseline {path} is not valid JSON: {exc}") from exc
+    if not isinstance(data, dict) or data.get("version") != BASELINE_VERSION or not isinstance(data.get("tasks"), dict):
+        raise ValueError(f"baseline {path} is not a version {BASELINE_VERSION} baseline")
+    return data["tasks"]
+
+
+def save_baseline(path: str, tasks: dict) -> None:
+    """Write the baseline atomically, so an interrupted run keeps the previous one."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=os.path.dirname(path), delete=False) as fh:
+        json.dump({"version": BASELINE_VERSION, "tasks": tasks}, fh, ensure_ascii=False, indent=1)
+        fh.write("\n")
+        tmp = fh.name
+    try:
+        if load_baseline(tmp) != tasks:
+            raise ValueError(f"baseline written to {tmp} does not read back")
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def changes(root: str, baseline_path: str, path: str | None) -> int:
+    baseline = load_baseline(baseline_path)
+    if baseline is None:
+        raise ValueError(f"no review recorded yet ({baseline_path}): run tm --mark-reviewed first")
+    found = taskreview.changes(baseline, vaulttasks.load_active("all", root=root), path)
+    for c in found:
+        before, after = c.before, c.after
+        since = f"\treviewed {before['at']}" if before else ""
+        print(f"{c.kind}\t{c.where}{since}")
+        old_raw, new_raw = (before["raw"] if before else None), (after.raw if after else None)
+        if old_raw == new_raw:
+            print(f"    {new_raw}")
+        else:
+            if old_raw is not None:
+                print(f"  - {old_raw}")
+            if new_raw is not None:
+                print(f"  + {new_raw}")
+        old_notes, new_notes = (before["notes"] if before else []), (after.notes if after else [])
+        for note in old_notes:
+            if note not in new_notes:
+                print(f"      - {note}")
+        for note in new_notes:
+            print(f"      {'+' if note not in old_notes else ' '} {note}")
+    print(f"{len(found)} changed task(s)", file=sys.stderr)
+    return 0
+
+
+def mark_reviewed(root: str, baseline_path: str, path: str | None, today: str) -> int:
+    tasks = vaulttasks.load_active("all", root=root)
+    baseline = taskreview.record(tasks, today, load_baseline(baseline_path), path)
+    save_baseline(baseline_path, baseline)
+    scoped = sum(1 for v in baseline.values() if v["at"] == today and (path is None or path in v["file"]))
+    print(f"recorded {scoped} task(s) as reviewed on {today}", file=sys.stderr)
+    return 0
 
 
 def resolve(ids_arg: str, root: str) -> int:
@@ -134,7 +234,12 @@ def main() -> None:
             sys.exit(new_id(root))
         if args.check_dashboard:
             sys.exit(check_dashboard(args.check_dashboard, root))
-    except (vaulttasks.VaultError, vault.RefError) as exc:
+        baseline_path = args.baseline or default_baseline_path(root)
+        if args.changes:
+            sys.exit(changes(root, baseline_path, args.path))
+        if args.mark_reviewed:
+            sys.exit(mark_reviewed(root, baseline_path, args.path, datetime.date.today().isoformat()))
+    except (vaulttasks.VaultError, vault.RefError, ValueError) as exc:
         sys.exit(str(exc))
     raise AssertionError("unhandled maintenance mode")
 

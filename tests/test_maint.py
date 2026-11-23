@@ -112,3 +112,50 @@ class Resolve(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewBaseline(unittest.TestCase):
+    @pytest.fixture(autouse=True)
+    def _vault(self, tmp_path_factory):
+        self._root = str(tmp_path_factory.mktemp("vault"))
+        self._baseline = os.path.join(str(tmp_path_factory.mktemp("state")), "ordo", "baseline.json")
+        self.addCleanup(taskline.configure_status_types)
+
+    def _write(self, text):
+        with open(os.path.join(self._root, "Tasks.md"), "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def _changes(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            maint.changes(self._root, self._baseline, None)
+        return out.getvalue()
+
+    def test_changes_without_a_recorded_review_fails(self):
+        self._write("- [ ] one 🆔 aaaaaa\n")
+        with self.assertRaises(ValueError):
+            maint.changes(self._root, self._baseline, None)
+
+    def test_an_edit_shows_until_it_is_marked_reviewed(self):
+        self._write("- [ ] one 🆔 aaaaaa\n")
+        with contextlib.redirect_stderr(io.StringIO()):
+            maint.mark_reviewed(self._root, self._baseline, None, "2026-01-01")
+        self.assertEqual(self._changes(), "")
+        self._write("- [ ] one, already booked 🆔 aaaaaa\n    - by phone\n")
+        self.assertEqual(
+            self._changes(),
+            "edited\tTasks.md:1\treviewed 2026-01-01\n"
+            "  - - [ ] one 🆔 aaaaaa\n"
+            "  + - [ ] one, already booked 🆔 aaaaaa\n"
+            "      + - by phone\n",
+        )
+        with contextlib.redirect_stderr(io.StringIO()):
+            maint.mark_reviewed(self._root, self._baseline, None, "2026-01-09")
+        self.assertEqual(self._changes(), "")
+
+    def test_a_malformed_baseline_is_refused(self):
+        os.makedirs(os.path.dirname(self._baseline))
+        with open(self._baseline, "w", encoding="utf-8") as fh:
+            fh.write('{"tasks": 3}')
+        with self.assertRaises(ValueError):
+            maint.load_baseline(self._baseline)

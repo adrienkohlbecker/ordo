@@ -11,7 +11,7 @@ Three commands:
 |---|---|---|
 | `tq` | task-query | Filter/sort the active backlog by project, priority, dates, week, state, id |
 | `te` | task-edit  | Edit tasks — set metadata, complete, cancel, supersede, set status — by ref or `🆔` |
-| `tm` | task-maint | Resolve ids, find duplicate ids, check curated dashboards |
+| `tm` | task-maint | Resolve ids, find duplicate ids, check curated dashboards, list edits since the last review |
 
 > **The name:** an *ordo* is the little booklet that lists, for each day, exactly which offices are to be said — *what to do next, today, in order*. A tool that pulls the day's tasks into a small ordered list is, fittingly, an ordo.
 
@@ -108,6 +108,18 @@ tm --check-dashboard Plans/2026-W26.md
 ```
 
 `--check-dashboard` parses a curated dashboard's `filter by function ['id', …]` arrays and reports each reference as `OK`/`MISSING`/`DONE`/`CANCELLED`/`MIGRATED`/`DUPLICATE`/`REPEAT`. Only `MISSING`/`DUPLICATE` are broken references (non-zero exit); `DONE`/`CANCELLED`/`MIGRATED` are expected (dashboards keep completed tasks visible by design) and `REPEAT` just notes an id referenced by more than one section.
+
+### Reviewing edits
+
+Notes are usually not versioned, so an edit made in Obsidian — a reworded description, a new priority, a remark indented under a task — leaves no trace. `tm` keeps a *baseline* of every task as it stood at the last review and reports what differs:
+
+```bash
+tm --changes                         # tasks added, removed, moved, edited, closed since the last review
+tm --changes --path Repositories/example/       # one list only
+tm --mark-reviewed                   # record the tasks as they are now (same --path to review one list)
+```
+
+Each change is a header line (`kind<TAB>file:line<TAB>reviewed DATE`) followed by the old line marked `-` and the new one marked `+`, then the notes under the task. A task is followed by its `🆔`; one without an id is matched by its exact text, so rewording it shows as one task removed and one added. The baseline is one JSON file per vault under `$XDG_STATE_HOME/ordo` (default `~/.local/state/ordo`), or `--baseline FILE`.
 
 ## Caveat
 
