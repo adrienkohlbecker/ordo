@@ -48,4 +48,4 @@ run = "uv tool install --editable . --force"
 
 [tasks.uninstall]
 description = "Remove the global tq/te/tm CLIs"
-run = "uv tool uninstall ordo"
+run = "uv tool uninstall ordo-tasks"

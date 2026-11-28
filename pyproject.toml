@@ -1,5 +1,5 @@
 [project]
-name = "ordo"
+name = "ordo-tasks"
 # Single-sourced from ordo/__init__.py's __version__ (see [tool.hatch.version]),
 # which the CLIs import for `--version`, so the wheel and the runtime can't drift.
 dynamic = ["version"]
@@ -35,6 +35,7 @@ dependencies = [
 Homepage = "https://github.com/adrienkohlbecker/ordo"
 Repository = "https://github.com/adrienkohlbecker/ordo"
 Issues = "https://github.com/adrienkohlbecker/ordo/issues"
+Changelog = "https://github.com/adrienkohlbecker/ordo/releases"
 
 [project.scripts]
 tq = "ordo.cli.query:main"
@@ -53,6 +54,10 @@ build-backend = "hatchling.build"
 
 [tool.hatch.version]
 path = "ordo/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+# The checkout can contain a symlink to private project notes.
+only-include = ["ordo", "tests", "pyproject.toml", "README.md", "LICENSE.md"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["ordo"]

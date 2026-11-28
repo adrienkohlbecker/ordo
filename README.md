@@ -1,5 +1,6 @@
 # ordo — query and edit Obsidian Tasks from the command line
 
+[![PyPI](https://img.shields.io/pypi/v/ordo-tasks)](https://pypi.org/project/ordo-tasks/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE.md)
 
@@ -18,14 +19,16 @@ Three commands:
 ## Install
 
 ```bash
-# Any Python 3.11+. `pipx install ordo` works too.
-uv tool install ordo
+# Python 3.11 or newer. `pipx install ordo-tasks` also works.
+uv tool install ordo-tasks
 
 # If your shell can't find tq/te/tm afterwards:
 uv tool update-shell
 ```
 
 This installs three console scripts: `tq`, `te`, `tm`.
+
+If you previously installed an editable checkout with `uv tool`, run `uv tool uninstall ordo` before switching to the PyPI package.
 
 ## Pointing it at your vault
 
