@@ -1,36 +1,10 @@
-r"""Load the vault's *active* tasks by reading the markdown files directly.
+"""Read active tasks from a vault for the query, edit, and maintenance CLIs.
 
-This is the I/O half of task querying (the pure filtering/sorting logic lives in
-``taskquery.py``, single-line parsing in ``taskline.py``, and the pure note
-scanning — frontmatter + task lines — also in ``taskquery.py``). It is shared by
-``ordo.cli.query`` (the ``tq`` CLI), ``ordo.cli.edit`` and ``ordo.cli.maint``.
+The vault may configure folder exclusions and note exceptions. Frontmatter
+tags and the Tasks plugin's global filter also limit which tasks are loaded.
 
-"Active" mirrors the Tasks-plugin dashboard query used across the vault:
-
-    path does not include Templates
-    path does not include Archive
-    path regex does not match /^Repositories\/(?![^\/]+\/TODO\.md$)/
-    filter by function ! task.file.property('tags').includes('#notasks')
-
-i.e. every task except those in Snippets/, Archive/ or Repositories/, or in a note whose
-frontmatter ``tags`` include ``#notasks``. ``Repositories/<repo>/`` holds a code
-repository's private notes, where only ``Repositories/<repo>/TODO.md`` — the repository's
-task list — is active. The folder exclusion is by **top-level prefix**
-(``Snippets/``, ``Archive/``, ``Repositories/``) — intentionally stricter than the
-plugin's substring ``does not include`` so an incidental nested
-``Projects/Snippets/…`` is never excluded. The ``#notasks`` set is read from each
-note's frontmatter as the walk proceeds.
-
-Reading the files ourselves (rather than shelling out to the Obsidian CLI) is
-faster — no ~0.5 s Electron spawn — and removes a class of flakiness (a busy app
-returning only its startup banner). Two macOS/Markdown subtleties are handled so
-the result matches what the Obsidian CLI used to report exactly:
-
-  - **Path normalization.** ``os.walk`` yields filenames in the filesystem's
-    Unicode form (NFD on macOS); we normalize to **NFC** so a path with accents
-    (``Archive/Café…``) matches the form the vault, dashboards and refs use.
-  - **Code fences.** Task-looking lines inside fenced code blocks and the leading
-    YAML frontmatter are not tasks; ``taskquery.iter_task_lines`` skips them.
+Paths use NFC to match task refs on filesystems that return decomposed names.
+The note parser skips checkboxes inside code fences and leading frontmatter.
 """
 
 from __future__ import annotations
@@ -40,16 +14,13 @@ import json
 import os
 import re
 import unicodedata
+from pathlib import PurePosixPath
 
 from ordo import taskline, taskquery, vault
 
-# Canonical active-task exclusions, matched by top-level prefix (intentional —
-# see module docstring; only the vault-root Snippets/, Archive/ and Repositories/ folders).
-EXCLUDE_PREFIXES = ("Snippets/", "Archive/", "Repositories/")
-# The one active note under Repositories/: each code repository's task list.
-CODE_TODO_RE = re.compile(r"Repositories/[^/]+/TODO\.md")
 NOTASKS_TAG = "#notasks"
 TASKS_PLUGIN_CONFIG = os.path.join(".obsidian", "plugins", "obsidian-tasks-plugin", "data.json")
+ORDO_CONFIG = os.path.join(".obsidian", "ordo.json")
 
 # Directories never walked for tasks: Obsidian's own state/trash, VCS, the
 # project venv, and Python caches. Any other dotfile-prefixed directory is
@@ -82,6 +53,36 @@ def resolve_vault_root(explicit: str | None = None) -> str:
     if not os.path.isdir(os.path.join(root, ".obsidian")):
         raise VaultError(f"not an Obsidian vault (no .obsidian/ under {root})")
     return root
+
+
+def _load_note_filters(root: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Return folder prefixes and anchored exception patterns for this vault."""
+    path = os.path.join(root, ORDO_CONFIG)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            config = json.load(fh)
+    except FileNotFoundError:
+        # Folder filters are optional.
+        return (), ()
+    except (OSError, ValueError) as exc:
+        raise VaultError(f"could not read {ORDO_CONFIG}: {exc}") from exc
+
+    keys = ("exclude_folders", "include_notes")
+    if not isinstance(config, dict) or config.keys() - set(keys):
+        raise VaultError(f"{ORDO_CONFIG} must be an object with optional exclude_folders and include_notes keys")
+
+    filters = []
+    for key in keys:
+        entries = config.get(key, [])
+        if not isinstance(entries, list) or any(
+            not isinstance(entry, str) or "\\" in entry or any(part in {"", ".", ".."} for part in entry.split("/"))
+            for entry in entries
+        ):
+            raise VaultError(f"{ORDO_CONFIG}: {key} must be a list of vault-relative paths using /")
+        filters.append(tuple(unicodedata.normalize("NFC", entry) for entry in entries))
+
+    folders, notes = filters
+    return tuple(f"{folder}/" for folder in folders), tuple(f"/{note}" for note in notes)
 
 
 def _load_plugin_data(root: str | None = None) -> dict:
@@ -118,7 +119,7 @@ def load_global_filter(root: str | None = None) -> str:
 
     When non-empty (e.g. ``#task``), only checkbox lines that contain it are real
     tasks — ordinary markdown checkboxes are ignored, matching the plugin's
-    behaviour. Empty (the plugin default) leaves every checkbox line a task.
+    behaviour. An empty filter adds no restriction.
     """
     gf = _load_plugin_data(root).get("globalFilter", "")
     return gf.strip() if isinstance(gf, str) else ""
@@ -237,6 +238,7 @@ def load_active(status: str = "todo", root: str | None = None) -> list[taskline.
     tasks (which would make every dashboard ``🆔`` resolve as MISSING).
     """
     root = root or _project_root()
+    excluded_folders, included_notes = _load_note_filters(root)
     configure_taskline_statuses(root)
     global_filter = load_global_filter(root)
     notasks_tag = NOTASKS_TAG.lstrip("#")
@@ -245,15 +247,19 @@ def load_active(status: str = "todo", root: str | None = None) -> list[taskline.
     seen_any_note = False
     for relpath, abspath in iter_markdown_files(root):
         seen_any_note = True
-        if relpath.startswith(EXCLUDE_PREFIXES) and not CODE_TODO_RE.fullmatch(relpath):
-            continue
+        note_path = relpath.replace(os.sep, "/")
+        if note_path.startswith(excluded_folders):
+            # Rooting both paths makes match() anchor the glob at the vault root.
+            rooted = PurePosixPath(f"/{note_path}")
+            if not any(rooted.match(pattern) for pattern in included_notes):
+                continue
         try:
             with open(abspath, encoding="utf-8") as fh:
                 text = fh.read()
         except FileNotFoundError:
             # Raced with a deletion between the walk and the read; the note is
             # simply gone, so it legitimately contributes no tasks. Any *other*
-            # read failure (permissions, an undownloaded cloud sync file) would
+            # read failure (permissions, a file unavailable locally) would
             # silently drop real tasks and corrupt id/dashboard lookups, so
             # fail loudly rather than undercount.
             continue
@@ -277,9 +283,7 @@ def load_active(status: str = "todo", root: str | None = None) -> list[taskline.
             task.heading = taskquery.heading_for_line(headings, line_no)
             if task.created is None:
                 # A recurring task's 🛫 start anchors when the series began — a
-                # better "created" signal than the note it lives in (recurring
-                # tasks sit in undated project notes, where the note-level
-                # inference is usually blank anyway). Others fall back to the note.
+                # better "created" signal than the note it lives in.
                 if task.recurring and task.start is not None:
                     task.created = task.start
                 else:

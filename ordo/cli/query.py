@@ -53,9 +53,9 @@ date SPEC grammar (--scheduled / --due / --start):
   leading dash): priority due scheduled start created cancelled project effort
   file line description id. Missing values sort last.
 
-active set: excludes Snippets/, Archive/, Repositories/ (except Repositories/<repo>/TODO.md),
-  and notes tagged #notasks in frontmatter. If the Tasks plugin has a global
-  filter, the task line must contain it. Future 🛫 start dates are hidden unless
+active set: respects folder filters in .obsidian/ordo.json and excludes notes
+  tagged #notasks in frontmatter. If the Tasks plugin has a global filter,
+  the task line must contain it. Future 🛫 start dates are hidden unless
   --start, --week, or --include-future-start is given.
 
 {VAULT_ROOT_EPILOG}"""
@@ -168,7 +168,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="also show tasks whose 🛫 start date is in the future (hidden by default; implied by --start/--week)",
     )
     f.add_argument("--grep", metavar="TEXT", help="case-insensitive substring of the raw line")
-    f.add_argument("--path", metavar="TEXT", help="substring of the note's vault path, e.g. Repositories/example/TODO.md")
+    f.add_argument(
+        "--path", metavar="TEXT", help="substring of the note's vault path, e.g. Repositories/example/TODO.md"
+    )
     f.add_argument(
         "--exclude-id", action="append", default=[], metavar="ID", help="drop tasks with this id (repeatable)"
     )

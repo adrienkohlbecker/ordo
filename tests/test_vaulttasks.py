@@ -12,9 +12,7 @@ import pytest
 
 from ordo import taskline, vaulttasks
 
-# The vault's own statuses, as its Tasks-plugin data.json defines them (the
-# library defaults only carry the standard symbols). The temp vaults here have no
-# data.json, so a test exercising custom symbols configures these by hand.
+# Sample custom statuses for tests that exercise nonstandard symbols.
 VAULT_STATUS_TYPES = {"!": "TODO", ">": "CANCELLED", "*": "NON_TASK", "<": "NON_TASK"}
 
 # pytest's session temp factory, bound per-test by the autouse fixture below so
@@ -66,23 +64,42 @@ class LoadActiveWalkTest(unittest.TestCase):
         self.assertEqual((by_id["aaaaaa"].file, by_id["aaaaaa"].line), ("Projects/Example.md", 2))
         self.assertEqual((by_id["bbbbbb"].file, by_id["bbbbbb"].line), ("Projects/Example.md", 4))
 
-    def test_excludes_templates_archive_code_and_notasks_and_dotdirs(self):
+    def test_applies_configured_folder_exclusions_and_note_exceptions(self):
         root = _vault(
             {
+                ".obsidian/ordo.json": json.dumps(
+                    {
+                        "exclude_folders": ["Snippets", "Archive", "Repositories"],
+                        "include_notes": ["Repositories/*/TODO.md"],
+                    }
+                ),
                 "Daily/x.md": "- [ ] keep 🆔 keep01\n",
-                "Snippets/t.md": "- [ ] tmpl 🆔 drop01\n",
+                "Snippets/t.md": "- [ ] sample 🆔 drop01\n",
                 "Archive/c.md": "- [ ] archived 🆔 drop02\n",
                 "Repositories/sample/SOMEDAY.md": "- [ ] repo backlog 🆔 drop05\n",
                 "Repositories/sample/TODO.md": "- [ ] repo todo 🆔 keep03\n",
                 "Repositories/sample/archive/TODO.md": "- [ ] nested todo 🆔 drop06\n",
                 "Repositories/TODO.md": "- [ ] no repo 🆔 drop07\n",
-                "Projects/Repositories/x.md": "- [ ] nested code folder 🆔 keep02\n",
+                "Archive/Repositories/sample/TODO.md": "- [ ] different root 🆔 drop08\n",
+                "Projects/Repositories/x.md": "- [ ] nested folder 🆔 keep02\n",
+                "Repositories/skipped/TODO.md": "---\ntags: [notasks]\n---\n- [ ] tagged note 🆔 drop09\n",
                 "Projects/Waiting.md": '---\ntags:\n  - "#notasks"\n---\n- [ ] dash 🆔 drop03\n',
                 ".obsidian/junk.md": "- [ ] hidden 🆔 drop04\n",
             }
         )
         ids = {t.id for t in _load(root)}
         self.assertEqual(ids, {"keep01", "keep02", "keep03"})
+
+    def test_does_not_assume_a_folder_layout(self):
+        root = _vault({"Code/guide.md": "- [ ] review 🆔 keep01\n", "Templates/sample.md": "- [ ] proof 🆔 keep02\n"})
+        self.assertEqual({t.id for t in _load(root)}, {"keep01", "keep02"})
+
+    def test_refuses_invalid_note_filters(self):
+        for config in ('{"exclude_folders": "Archive"}', '{"include_notes": ["../TODO.md"]}', "{", "[]"):
+            with self.subTest(config=config):
+                root = _vault({".obsidian/ordo.json": config, "Tasks.md": "- [ ] one 🆔 keep01\n"})
+                with self.assertRaisesRegex(vaulttasks.VaultError, r"ordo\.json"):
+                    _load(root)
 
     def test_loads_the_lines_indented_under_a_task_as_its_notes(self):
         root = _vault({"Projects/a.md": "- [ ] noted 🆔 keep01\n    - already booked\n- [ ] bare 🆔 keep02\n"})

@@ -42,11 +42,11 @@ The design splits cleanly: a **pure core** that can be wrong only in pure functi
 ## Footguns (the expensive-to-rediscover ones)
 
 ### Loading tasks (the vault walk)
-`vaulttasks.load_active` is the only correct way to get the *active* set — don't reimplement the filter. Four subtleties it gets right:
+`vaulttasks.load_active` is the shared entry point for the active set.
 
 - **macOS NFC normalization.** `os.walk` returns filenames in the filesystem's Unicode form (NFD on macOS — `Café` as `e` + combining accent); paths are normalized to **NFC** so they match the vault, dashboards, and refs. Skip this and an accented path silently never matches a `🆔`/ref. `open()` accepts either form, so editing still works.
 - **Frontmatter + code fences are skipped.** `iter_task_lines` ignores task-looking lines in leading YAML frontmatter and inside ```` ``` ````/`~~~` fences — the Tasks plugin does too. Line numbers stay 1-based over `splitlines()` so they match what `vault.edit_task_line` rewrites.
-- **The active filter.** Excludes `Snippets/`, `Archive/`, `Repositories/` (top-level prefix; `Repositories/<repo>/TODO.md`, a code repository's task list, stays active), and any note whose frontmatter `tags` include `#notasks` (read per-note via PyYAML).
+- **Folder filters are vault-local.** Match exclusions and note exceptions against NFC-normalized paths relative to the vault root. See [the settings format](README.md#vault-folder-filters). Notes tagged `#notasks` in frontmatter are excluded independently.
 - **The plugin's global filter.** `load_active` reads `globalFilter` from the Tasks plugin config. A nonempty filter must occur as a substring of the raw checkbox line.
 - **Created dates can be inferred.** `load_active` keeps an explicit `➕`. Otherwise it uses the recurring task's start date, a leading date in the filename, or the `created` frontmatter, in that order. Inference populates `Task.created` in memory.
 - **Status split is by Tasks status *type*.** `todo` is the actionable/open set (TODO + IN_PROGRESS, so `[/]` and `[!]` stay visible), `done` is the closed complement (DONE, CANCELLED, NON_TASK), `all` is both. The symbol→type map is read from the vault's `.obsidian/plugins/obsidian-tasks-plugin/data.json`, falling back to taskline's built-in defaults.

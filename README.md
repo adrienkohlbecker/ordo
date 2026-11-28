@@ -62,7 +62,7 @@ tq --count                                     # just the number
 tq --path Repositories/example/TODO.md --notes            # with the lines indented under each task
 ```
 
-**Active set.** `tq` excludes the top-level `Snippets/`, `Archive/`, and `Repositories/` directories, except each repository's `Repositories/<repo>/TODO.md`. It also excludes notes tagged `#notasks` in frontmatter. When the Tasks plugin sets a global filter such as `#task`, a checkbox line must contain that text to be loaded.
+**Active set.** ordo excludes notes tagged `#notasks` in frontmatter. When the Tasks plugin sets a global filter such as `#task`, a checkbox line must contain that text to be loaded. [Vault folder filters](#vault-folder-filters) can narrow the scan further.
 
 **Status scope.** `--status todo` selects `TODO` and `IN_PROGRESS`, `--status done` selects `DONE`, `CANCELLED`, and `NON_TASK`, and `--status all` selects every type. The default scope is `todo`. `--state` selects specific types, names, or checkbox symbols and widens the default scope to `all`.
 
@@ -92,6 +92,19 @@ tq --path Repositories/example/TODO.md --notes            # with the lines inden
 | Text, path, and id | `--grep`, `--path`, `--has-id` / `--no-has-id`, `--exclude-id` |
 
 Use `--sort` to order matches.
+
+### Vault folder filters
+
+To exclude folders from task loading, add `.obsidian/ordo.json` in the vault:
+
+```json
+{
+  "exclude_folders": ["Snippets", "Archive"],
+  "include_notes": ["Archive/*/Tasks.md"]
+}
+```
+
+Both keys default to empty lists. Folder paths are literal and relative to the vault root, with `/` between segments. Exception patterns are also relative to the vault root. Wildcards such as `*` match within one path component. A matching exception bypasses the folder exclusion. The frontmatter and global filters still apply.
 
 ## Editing — `te`
 
