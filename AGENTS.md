@@ -11,7 +11,7 @@ The design splits cleanly: a **pure core** that can be wrong only in pure functi
 - Runtime minimum: Python 3.11 (`requires-python`); local development uses the Python 3.14 toolchain pinned by `mise`.
 - Local toolchain is managed by `mise`; the repo venv is auto-created at `.venv`.
 - After a fresh checkout: `mise install`, then `mise run setup` (a locked editable install with dev deps).
-- `mise run test` — the pytest suite. `mise run lint` — ruff + pyright. `mise run check` — both, the pre-push gate.
+- `mise run test` runs pytest. `mise run lint` runs Ruff and Pyright. `mise run check` adds a format check and runs the tests as the pre-push gate.
 - `mise run install` / `uninstall` — (un)install the global `tq`/`te`/`tm` CLIs from this checkout (editable).
 - Console entry points: `tq = ordo.cli.query:main`, `te = ordo.cli.edit:main`, `tm = ordo.cli.maint:main`.
 
@@ -47,6 +47,8 @@ The design splits cleanly: a **pure core** that can be wrong only in pure functi
 - **macOS NFC normalization.** `os.walk` returns filenames in the filesystem's Unicode form (NFD on macOS — `Café` as `e` + combining accent); paths are normalized to **NFC** so they match the vault, dashboards, and refs. Skip this and an accented path silently never matches a `🆔`/ref. `open()` accepts either form, so editing still works.
 - **Frontmatter + code fences are skipped.** `iter_task_lines` ignores task-looking lines in leading YAML frontmatter and inside ```` ``` ````/`~~~` fences — the Tasks plugin does too. Line numbers stay 1-based over `splitlines()` so they match what `vault.edit_task_line` rewrites.
 - **The active filter.** Excludes `Snippets/`, `Archive/`, `Repositories/` (top-level prefix; `Repositories/<repo>/TODO.md`, a code repository's task list, stays active), and any note whose frontmatter `tags` include `#notasks` (read per-note via PyYAML).
+- **The plugin's global filter.** `load_active` reads `globalFilter` from the Tasks plugin config. A nonempty filter must occur as a substring of the raw checkbox line.
+- **Created dates can be inferred.** `load_active` keeps an explicit `➕`. Otherwise it uses the recurring task's start date, a leading date in the filename, or the `created` frontmatter, in that order. Inference populates `Task.created` in memory.
 - **Status split is by Tasks status *type*.** `todo` is the actionable/open set (TODO + IN_PROGRESS, so `[/]` and `[!]` stay visible), `done` is the closed complement (DONE, CANCELLED, NON_TASK), `all` is both. The symbol→type map is read from the vault's `.obsidian/plugins/obsidian-tasks-plugin/data.json`, falling back to taskline's built-in defaults.
 - **Empty result is fatal.** Finding *zero* notes means the resolved root is wrong; `load_active` raises `VaultError` rather than returning `[]` (which would make every dashboard `🆔` resolve as MISSING).
 
@@ -61,6 +63,7 @@ The design splits cleanly: a **pure core** that can be wrong only in pure functi
 ### Dashboards & ids
 - **`DONE` references in a dashboard are expected, not stale.** Dashboards deliberately keep completed tasks visible. `tm --check-dashboard` treats only `MISSING`/`DUPLICATE` as broken (non-zero exit); `DONE`/`CANCELLED`/`MIGRATED` are informational.
 - **Ambiguous ids break id features.** A `🆔` on >1 task makes `--id` edits and dashboard references ambiguous; `resolve_id` refuses them. Find them with `tm --duplicate-ids`.
+- **New ids use the active set across all statuses.** `tm --new-id` passes that set to `taskquery.new_id(tasks, rng)`, which generates a six-character lowercase alphanumeric id and skips ids already in the set.
 - **`--fields` prints a header row** that leaks into `te --stdin` as a bogus target. Pipe with `tq --fields id --no-header`, or use `tq`'s default output (no header).
 
 ### Shell / environment

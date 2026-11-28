@@ -3,15 +3,15 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE.md)
 
-**A fast, dependency-light CLI over the [Obsidian Tasks](https://publish.obsidian.md/tasks/) lines in your vault.** It reads the vault's markdown directly — no Obsidian subprocess — so it is quick (~0.15s for a full backlog), understands every task signifier natively (priorities, dates, recurrence, `🆔` ids, `#blocked`/`#example`), and never trips over emoji the way `grep` does.
+**A command-line toolkit for [Obsidian Tasks](https://publish.obsidian.md/tasks/).** It reads Markdown directly from the vault and understands the Tasks emoji format, including priorities, dates, recurrence, and `🆔` ids.
 
 Three commands:
 
-| Command | Alias of | Does |
-|---|---|---|
-| `tq` | task-query | Filter/sort the active backlog by project, priority, dates, week, state, id |
-| `te` | task-edit  | Edit tasks — set metadata, complete, cancel, supersede, set status, add or move under a heading — by ref or `🆔` |
-| `tm` | task-maint | Resolve ids, find duplicate ids, check curated dashboards, list edits since the last review |
+| Command | Does |
+|---|---|
+| `tq` | Filter and sort tasks by project, priority, dates, state, and other criteria |
+| `te` | Edit tasks by ref or `🆔`, or add and move tasks under headings |
+| `tm` | Generate and resolve ids, find duplicates, check dashboards, and review edits |
 
 > **The name:** an *ordo* is the little booklet that lists, for each day, exactly which offices are to be said — *what to do next, today, in order*. A tool that pulls the day's tasks into a small ordered list is, fittingly, an ordo.
 
@@ -59,7 +59,9 @@ tq --count                                     # just the number
 tq --path Repositories/example/TODO.md --notes            # with the lines indented under each task
 ```
 
-**Active set.** `tq` excludes `Snippets/`, `Archive/`, `Repositories/` (code-repository notes, except each repository's task list `Repositories/<repo>/TODO.md`), and any note whose frontmatter `tags` include `#notasks` — the same filter the vault's dashboards use.
+**Active set.** `tq` excludes the top-level `Snippets/`, `Archive/`, and `Repositories/` directories, except each repository's `Repositories/<repo>/TODO.md`. It also excludes notes tagged `#notasks` in frontmatter. When the Tasks plugin sets a global filter such as `#task`, a checkbox line must contain that text to be loaded.
+
+**Status scope.** `--status todo` selects `TODO` and `IN_PROGRESS`, `--status done` selects `DONE`, `CANCELLED`, and `NON_TASK`, and `--status all` selects every type. The default scope is `todo`. `--state` selects specific types, names, or checkbox symbols and widens the default scope to `all`.
 
 **Output formats** (leanest first; pick the cheapest that answers the question):
 
@@ -73,7 +75,20 @@ tq --path Repositories/example/TODO.md --notes            # with the lines inden
 
 **Start dates gate visibility.** A task whose `🛫` start date is in the future is hidden by default (it's not yet startable); `--start`/`--week`/`--include-future-start` reveal it.
 
-See `tq --help` for the full filter set (`--tag`, `--effort`, `--recurring`, `--blocked`, `--has-id`, `--scheduled`/`--due`/`--start` date specs, `--grep`, `--path`, `--exclude-id`, `--sort`).
+**Creation dates.** An explicit `➕` date takes precedence. Otherwise, a recurring task uses its `🛫` start date when present, then ordo checks for a date at the start of the filename and finally the note's `created` frontmatter. Inferred dates are available for output and sorting.
+
+**Filters.** See `tq --help` for accepted values and examples.
+
+| Filter | Options |
+|---|---|
+| Status | `--status`, `--state` |
+| Project, tags, effort | `--project`, `--tag` (alias `--tags`), `--effort` |
+| Priority | `--priority`, `--min-priority` |
+| Dates | `--scheduled`, `--due`, `--start`, `--week`, `--unscheduled`, `--include-future-start` |
+| Recurrence and blocking | `--recurring` / `--no-recurring`, `--blocked` / `--no-blocked` |
+| Text, path, and id | `--grep`, `--path`, `--has-id` / `--no-has-id`, `--exclude-id` |
+
+Use `--sort` to order matches.
 
 ## Editing — `te`
 
@@ -111,9 +126,11 @@ tq --project alpha --grep draft | te cancel --stdin --dry-run
 ```bash
 tm --resolve k3m9p2,x7q4wd          # ids -> file:line
 tm --duplicate-ids                  # ids carried by >1 task (break id references)
-tm --new-id                         # a fresh 🆔 no task carries, for a new task line
+tm --new-id                         # generate an id for a new task line
 tm --check-dashboard Plans/2026-W26.md
 ```
+
+`--new-id` prints a six-character id of lowercase letters and digits, checked against the active set across all statuses.
 
 `--check-dashboard` parses a curated dashboard's `filter by function ['id', …]` arrays and reports each reference as `OK`/`MISSING`/`DONE`/`CANCELLED`/`MIGRATED`/`DUPLICATE`/`REPEAT`. Only `MISSING`/`DUPLICATE` are broken references (non-zero exit); `DONE`/`CANCELLED`/`MIGRATED` are expected (dashboards keep completed tasks visible by design) and `REPEAT` just notes an id referenced by more than one section.
 
@@ -135,4 +152,4 @@ These commands edit the vault's markdown on disk directly, so avoid running an e
 
 ## Development
 
-Internals, architecture, and the expensive-to-rediscover footguns are documented in [AGENTS.md](AGENTS.md). In short: `mise run setup` after a fresh checkout, `mise run test` for the suite, `mise run check` (lint + tests) before pushing.
+See [AGENTS.md](AGENTS.md) for the architecture and development conventions. Run `mise run setup` after a fresh checkout, `mise run test` for the suite, and `mise run check` for lint, formatting, types, and tests before pushing.
