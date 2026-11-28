@@ -1,7 +1,7 @@
 """Rich querying over the vault's active tasks — the everyday task-query interface.
 
 Thin CLI over ``ordo.vaulttasks`` (loading) and ``ordo.taskquery`` (pure
-filter/sort logic). With no filters it prints the full active list.
+filter/sort logic). By default it prints open tasks without a future start date.
 
 Output formats, leanest first (designed for low-token agent consumption):
     default          file:line<TAB>raw           — all metadata inline, actionable
@@ -53,10 +53,10 @@ date SPEC grammar (--scheduled / --due / --start):
   leading dash): priority due scheduled start created cancelled project effort
   file line description id. Missing values sort last.
 
-active set: every incomplete task except those under Snippets/, Archive/ or Repositories/ (bar
-  each repository's Repositories/<repo>/TODO.md) or in a note whose frontmatter tags
-  include #notasks. Tasks whose 🛫 start date is in
-  the future are hidden unless --start, --week, or --include-future-start is given.
+active set: excludes Snippets/, Archive/, Repositories/ (except Repositories/<repo>/TODO.md),
+  and notes tagged #notasks in frontmatter. If the Tasks plugin has a global
+  filter, the task line must contain it. Future 🛫 start dates are hidden unless
+  --start, --week, or --include-future-start is given.
 
 {VAULT_ROOT_EPILOG}"""
 
@@ -95,8 +95,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--status",
         choices=("todo", "done", "all"),
         default=None,
-        help="checkbox-emptiness load scope: todo (blank box, default), "
-        "done (non-blank), all. --state widens this to all.",
+        help="load scope by Tasks status type: todo (TODO and IN_PROGRESS), "
+        "done (DONE, CANCELLED and NON_TASK), all (every type). "
+        "Defaults to todo, or all when --state is given without --status.",
     )
     p.add_argument(
         "--today", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat, help="override today's date (testing)"
@@ -188,7 +189,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="default format, each task followed by the lines indented under it (for reading, not for --stdin)",
     )
     o.add_argument(
-        "--no-header", action="store_true", help="omit the --fields header row (for piping into task-edit --stdin)"
+        "--no-header", action="store_true", help="omit the --fields header row (for piping into te with --stdin)"
     )
     return p
 

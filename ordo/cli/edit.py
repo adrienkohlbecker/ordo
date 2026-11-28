@@ -15,7 +15,7 @@ Subcommands:
 Targeting (every subcommand but ``add``, which takes a note path and the new
 task's text): positional refs ``<vault-path>:<line>`` and/or
 ``--id ABC`` (repeatable) and/or ``--stdin`` (read the first tab-column of each
-line — pipes straight from ``mise run tq`` or ``tq --fields id``). A ref is
+line — pipes straight from ``tq`` or ``tq --fields id --no-header``). A ref is
 ``path:line``; anything else is treated as an id and resolved (errors if missing
 or carried by more than one task). ``--dry-run`` previews without writing.
 
@@ -23,8 +23,8 @@ or carried by more than one task). ``--dry-run`` previews without writing.
     te set $REF --priority high --due 2026-07-01 --add-tag '#blocked'
     te complete --id k3m9p2
     te cancel --id 3x6c54
-    tm --duplicate-ids | te supersede --stdin
-    tq --project alpha --grep draft --fields id | te cancel --stdin
+    tm --duplicate-ids | cut -f2 | te supersede --stdin --dry-run
+    tq --project alpha --grep draft --has-id --fields id --no-header | te cancel --stdin --dry-run
     te add Repositories/example/TODO.md 'ordo: Fix the thing #p/example #t1 🔽 ➕ 2026-11-23 🆔 k3m9p2'
     te move --id k3m9p2 --under 'In review' --create-heading
     te move --id k3m9p2 --no-heading
