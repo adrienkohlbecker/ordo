@@ -5,4 +5,4 @@ core (``taskline``/``taskquery``/``taskedit``), thin I/O (``vault``/
 ``vaulttasks``), and three CLIs (``tq``/``te``/``tm``).
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
